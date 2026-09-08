@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <title>Score & Bake | LoneSlice Rewards</title>
+  <meta name="description" content="Create a sourdough scoring pattern with the LoneSlice Lame, bake it, and reveal your loaf.">
+  <style>
+    :root{--ink:#2a160e;--cream:#fff7e9;--parchment:#e8cf9f;--copper:#ad5f36;--copper2:#d18a58;--walnut:#3b2319;--gold:#d4a24f;--green:#425d3c;--panel:rgba(42,22,14,.92);--shadow:0 18px 50px rgba(25,10,3,.3)}
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{margin:0;min-height:100%;background:#2b160e;color:var(--cream);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow-x:hidden}
+    body{min-height:100svh;background:
+      radial-gradient(circle at 50% -10%,rgba(200,126,68,.35),transparent 42%),
+      repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 78px),
+      linear-gradient(135deg,#1d0f0a,#4a291a 55%,#23120c)}
+    button,select{font:inherit}
+    button{border:0;cursor:pointer}
+    .app{width:min(100%,920px);min-height:100svh;margin:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(14px + env(safe-area-inset-bottom));display:grid;grid-template-rows:auto auto minmax(360px,1fr) auto;gap:10px}
+    header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 4px}
+    .brand{display:flex;align-items:center;gap:10px;min-width:0}
+    .brand-mark{width:39px;height:39px;border:1px solid rgba(255,239,207,.45);border-radius:50%;display:grid;place-items:center;color:#f6d79f;font-family:Georgia,serif;font-size:13px;letter-spacing:.08em;box-shadow:inset 0 0 0 3px rgba(255,255,255,.05)}
+    .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#d8b789;white-space:nowrap}
+    h1{font:700 clamp(22px,5vw,34px)/1 Georgia,"Times New Roman",serif;margin:2px 0 0;letter-spacing:.01em}
+    .step{font-size:13px;color:#e7ceb0;background:rgba(0,0,0,.2);border:1px solid rgba(255,255,255,.11);padding:7px 10px;border-radius:999px;white-space:nowrap}
+    .setup{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 4px;scrollbar-width:none}
+    .setup::-webkit-scrollbar{display:none}
+    .seg{display:flex;flex:0 0 auto;background:rgba(20,9,5,.46);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:3px}
+    .seg button,.tool-button{min-height:42px;padding:8px 13px;border-radius:11px;background:transparent;color:#e7ceb0;font-weight:700;font-size:14px;white-space:nowrap}
+    .seg button.active,.tool-button.active{background:linear-gradient(180deg,#d18a58,#a95330);color:white;box-shadow:0 4px 12px rgba(0,0,0,.23)}
+    .tool-button{flex:0 0 auto;border:1px solid rgba(255,255,255,.1);background:rgba(20,9,5,.46)}
+    .stage{position:relative;min-height:360px;border-radius:24px;overflow:hidden;border:1px solid rgba(255,239,207,.16);box-shadow:var(--shadow);background:#5d321e;touch-action:none;isolation:isolate}
+    canvas{display:block;width:100%;height:100%;min-height:360px;touch-action:none}
+    .hint{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:4;padding:8px 13px;border-radius:999px;background:rgba(42,22,14,.82);color:#f8e4c5;font-size:13px;box-shadow:0 5px 18px rgba(0,0,0,.22);pointer-events:none;transition:opacity .25s;white-space:nowrap}
+    .lame{position:absolute;z-index:5;width:92px;height:auto;transform-origin:14% 14%;pointer-events:none;mix-blend-mode:multiply;filter:drop-shadow(4px 7px 4px rgba(38,17,7,.35));opacity:0;transition:opacity .12s}
+    .lame.show{opacity:.93}
+    .bake-glow{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:radial-gradient(ellipse at center,rgba(255,177,67,.18),rgba(36,11,4,.88) 66%);opacity:0;pointer-events:none;transition:opacity .4s}
+    .bake-glow.active{opacity:1}
+    .oven-copy{text-align:center;font-family:Georgia,serif;text-shadow:0 3px 18px #000}
+    .oven-copy strong{display:block;font-size:clamp(28px,7vw,46px);font-weight:700}
+    .oven-copy span{display:block;margin-top:7px;color:#f3c780;font-family:Inter,system-ui,sans-serif;font-size:15px;letter-spacing:.05em}
+    .toolbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+    .action{min-height:54px;border-radius:13px;background:rgba(31,14,8,.76);color:#f4dfc1;border:1px solid rgba(255,255,255,.11);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:700}
+    .action b{font-size:18px;line-height:1;font-weight:600}
+    .action:disabled{opacity:.4;cursor:default}
+    .action.primary{grid-column:span 2;background:linear-gradient(180deg,#d18a58,#9f4b2c);color:white;border-color:#e3a277;box-shadow:0 7px 18px rgba(0,0,0,.24)}
+    .action:focus-visible,.seg button:focus-visible,.result button:focus-visible,.result a:focus-visible{outline:3px solid #f4c873;outline-offset:2px}
+    .result{position:absolute;inset:auto 10px 10px;z-index:8;background:rgba(38,18,11,.94);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:14px;box-shadow:0 15px 35px rgba(0,0,0,.35);transform:translateY(calc(100% + 24px));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+    .result.show{transform:translateY(0)}
+    .result h2{font:700 25px/1.1 Georgia,serif;margin:0 0 4px}
+    .result p{font-size:14px;color:#dfc7a9;margin:0 0 12px}
+    .result-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    .result button,.result a{min-height:45px;border-radius:11px;display:flex;align-items:center;justify-content:center;padding:8px 10px;text-decoration:none;font-weight:800;font-size:14px}
+    .result button{background:#f6e6ca;color:#372016}
+    .result a{background:#a95330;color:#fff}
+    .result a.rewards{background:#425d3c}
+    .patterns{position:fixed;inset:0;z-index:20;background:rgba(17,7,3,.74);display:none;align-items:flex-end;justify-content:center;padding:14px}
+    .patterns.open{display:flex}
+    .patterns-card{width:min(100%,560px);max-height:72svh;overflow:auto;background:#3a2116;border:1px solid rgba(255,255,255,.15);border-radius:22px;padding:18px;box-shadow:var(--shadow)}
+    .patterns-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+    .patterns h2{margin:0;font:700 25px Georgia,serif}
+    .close{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.1);color:white;font-size:20px}
+    .pattern-list{display:grid;gap:8px}
+    .pattern-item{display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,.06);border-radius:13px;padding:10px 12px}
+    .pattern-item span{font-weight:700}.pattern-item small{display:block;color:#cdb393;margin-top:2px}
+    .pattern-item button{background:#d18a58;color:#fff;border-radius:9px;padding:9px 12px;font-weight:800}
+    .empty{color:#d4b99a;text-align:center;padding:24px 8px}
+    .toast{position:fixed;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));z-index:30;transform:translate(-50%,20px);opacity:0;background:#fff4df;color:#321c13;padding:10px 15px;border-radius:999px;font-weight:800;font-size:14px;box-shadow:var(--shadow);transition:.25s;pointer-events:none}
+    .toast.show{opacity:1;transform:translate(-50%,0)}
+    @media(min-width:760px){.app{grid-template-columns:1fr 112px;grid-template-rows:auto auto 1fr;padding:22px}.app header,.setup{grid-column:1/-1}.stage{grid-column:1;grid-row:3;min-height:600px}.toolbar{grid-column:2;grid-row:3;grid-template-columns:1fr;align-content:start}.action.primary{grid-column:auto;min-height:78px}.action{min-height:68px}.result{inset:auto 18px 18px}.lame{width:112px}}
+    @media(max-width:420px){.app{padding-left:8px;padding-right:8px}.toolbar{gap:5px}.action{font-size:11px;min-height:51px}.action b{font-size:17px}.action.primary{grid-column:span 2}.brand-mark{display:none}.eyebrow{font-size:10px}.step{font-size:11px;padding:6px 8px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand"><div class="brand-mark">LS</div><div><div class="eyebrow">LoneSlice Rewards</div><h1>Score &amp; Bake</h1></div></div>
+      <div class="step" id="stepLabel">Score your loaf</div>
+    </header>
+
+    <section class="setup" aria-label="Scoring options">
+      <div class="seg" aria-label="Loaf shape">
+        <button id="roundBtn" class="active" type="button">Round</button>
+        <button id="ovalBtn" type="button">Oval</button>
+      </div>
+      <div class="seg" aria-label="Cut depth">
+        <button id="deepBtn" class="active" type="button">Expansion cut</button>
+        <button id="shallowBtn" type="button">Decorative</button>
+      </div>
+      <button class="tool-button" id="guideBtn" type="button">Guides</button>
+      <button class="tool-button" id="repeatBtn" type="button">Repeat ×4</button>
+    </section>
+
+    <section class="stage" id="stage" aria-label="Sourdough scoring canvas">
+      <canvas id="canvas"></canvas>
+      <div class="hint" id="hint">Draw directly on the dough</div>
+      <img class="lame" id="lame" src="assets/loneslice-lame.jpeg" alt="">
+      <div class="bake-glow" id="bakeGlow"><div class="oven-copy"><strong id="ovenTitle">Baking…</strong><span id="ovenSub">Watch your scores open</span></div></div>
+      <section class="result" id="result" aria-live="polite">
+        <h2>Your loaf is ready.</h2>
+        <p>Your score opened as the dough rose and browned.</p>
+        <div class="result-actions">
+          <button id="downloadBtn" type="button">Save loaf</button>
+          <button id="againBtn" type="button">Score another</button>
+          <a href="https://loneslice.com" target="_blank" rel="noopener">Shop the real Lame</a>
+          <a class="rewards" href="https://rewards.loneslice.com" target="_blank" rel="noopener">LoneSlice Rewards</a>
+        </div>
+      </section>
+    </section>
+
+    <nav class="toolbar" aria-label="Drawing actions">
+      <button class="action" id="undoBtn" type="button"><b>↶</b>Undo</button>
+      <button class="action" id="clearBtn" type="button"><b>×</b>Clear</button>
+      <button class="action" id="zoomOutBtn" type="button"><b>−</b>Zoom</button>
+      <button class="action" id="zoomInBtn" type="button"><b>+</b>Zoom</button>
+      <button class="action" id="savePatternBtn" type="button"><b>◇</b>Save</button>
+      <button class="action" id="patternsBtn" type="button"><b>▦</b>Patterns</button>
+      <button class="action primary" id="bakeBtn" type="button"><b>♨</b>Done scoring</button>
+    </nav>
+  </main>
+
+  <aside class="patterns" id="patterns" aria-hidden="true">
+    <div class="patterns-card" role="dialog" aria-modal="true" aria-labelledby="patternsTitle">
+      <div class="patterns-head"><h2 id="patternsTitle">Saved patterns</h2><button class="close" id="closePatterns" type="button" aria-label="Close">×</button></div>
+      <div class="pattern-list" id="patternList"></div>
+    </div>
+  </aside>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+  (()=>{
+    const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+    const stage=document.getElementById('stage'),lame=document.getElementById('lame'),hint=document.getElementById('hint');
+    const glow=document.getElementById('bakeGlow'),result=document.getElementById('result'),stepLabel=document.getElementById('stepLabel');
+    const state={shape:'round',depth:'deep',guides:false,repeat:false,zoom:1,paths:[],active:null,baked:false,bakeProgress:0};
+    let cssW=0,cssH=0,dpr=1,raf=0,toastTimer=0;
+
+    function size(){const r=stage.getBoundingClientRect();cssW=Math.round(r.width);cssH=Math.round(r.height);dpr=Math.min(devicePixelRatio||1,2);canvas.width=cssW*dpr;canvas.height=cssH*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+    function loaf(){const w=Math.min(cssW*.78,560)*state.zoom,h=state.shape==='round'?w*.78:w*.59;return{x:cssW/2,y:cssH*.49,w,h}}
+    function wood(){const g=ctx.createLinearGradient(0,0,cssW,cssH);g.addColorStop(0,'#6f3c22');g.addColorStop(.5,'#4c2819');g.addColorStop(1,'#794528');ctx.fillStyle=g;ctx.fillRect(0,0,cssW,cssH);ctx.globalAlpha=.12;for(let i=0;i<18;i++){ctx.strokeStyle=i%2?'#f0b97a':'#1f0e08';ctx.lineWidth=1+Math.random()*2;ctx.beginPath();ctx.moveTo(0,(i/18)*cssH);ctx.bezierCurveTo(cssW*.3,(i/18)*cssH+7,cssW*.7,(i/18)*cssH-8,cssW,(i/18)*cssH+3);ctx.stroke()}ctx.globalAlpha=1}
+    function parchment(l){ctx.save();ctx.shadowColor='rgba(25,10,3,.38)';ctx.shadowBlur=18;ctx.fillStyle='#d7b980';ctx.beginPath();ctx.roundRect(Math.max(16,l.x-l.w*.64),Math.max(22,l.y-l.h*.72),Math.min(cssW-32,l.w*1.28),Math.min(cssH-44,l.h*1.44),18);ctx.fill();ctx.restore()}
+    function loafBase(l,p){ctx.save();ctx.translate(l.x,l.y);ctx.scale(1,l.h/l.w);const radius=l.w/2;const g=ctx.createRadialGradient(-l.w*.14,-l.w*.18,l.w*.05,0,0,radius);if(p>0){g.addColorStop(0,`rgb(${224-45*p},${173-63*p},${103-54*p})`);g.addColorStop(.64,`rgb(${194-55*p},${127-54*p},${64-32*p})`);g.addColorStop(1,`rgb(${119-35*p},${67-28*p},${34-15*p})`)}else{g.addColorStop(0,'#f3dfb7');g.addColorStop(.7,'#d9ba83');g.addColorStop(1,'#b58b55')}ctx.shadowColor='rgba(28,10,3,.45)';ctx.shadowBlur=28;ctx.shadowOffsetY=13;ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();ctx.clip();ctx.globalAlpha=.18;for(let i=0;i<130;i++){const a=(i*137.5)*Math.PI/180,rr=radius*Math.sqrt((i+.5)/130);ctx.fillStyle=i%3?'#fff6df':'#7c4729';ctx.beginPath();ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,1+(i%3)*.35,0,Math.PI*2);ctx.fill()}ctx.restore()}
+    function isInside(x,y){const l=loaf(),dx=(x-l.x)/(l.w/2),dy=(y-l.y)/(l.h/2);return dx*dx+dy*dy<=.98}
+    function denorm(pt,l){return{x:l.x+pt.x*l.w/2,y:l.y+pt.y*l.h/2}}
+    function norm(x,y,l){return{x:(x-l.x)/(l.w/2),y:(y-l.y)/(l.h/2)}}
+    function transformPoint(pt,turn,mirror){let x=pt.x,y=pt.y;if(mirror)x=-x;const a=turn*Math.PI/2;return{x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)}}
+    function strokePath(path,l,turn=0,mirror=false){if(path.points.length<2)return;ctx.save();ctx.lineCap='round';ctx.lineJoin='round';const baked=state.bakeProgress;const deep=path.depth==='deep';const pts=path.points.map(p=>denorm(transformPoint(p,turn,mirror),l));ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle=state.baked||baked>0?(deep?'#4c1f10':'#73401f'):(deep?'#8b5d3b':'#aa8056');ctx.lineWidth=(deep?7:3.2)*(1+baked*(deep?1.25:.55));ctx.shadowColor='rgba(35,12,3,.35)';ctx.shadowBlur=deep?5:2;ctx.stroke();ctx.shadowBlur=0;ctx.translate(0,-1.6);ctx.strokeStyle=state.baked||baked>0?'rgba(250,194,112,.55)':'rgba(255,241,207,.7)';ctx.lineWidth=(deep?2.1:1.25)*(1+baked*.4);ctx.stroke();ctx.restore()}
+    function guides(l){if(!state.guides||state.baked)return;ctx.save();ctx.setLineDash([7,8]);ctx.strokeStyle='rgba(87,47,27,.34)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(l.x-l.w*.42,l.y);ctx.lineTo(l.x+l.w*.42,l.y);ctx.moveTo(l.x,l.y-l.h*.42);ctx.lineTo(l.x,l.y+l.h*.42);if(state.shape==='round'){ctx.moveTo(l.x-l.w*.31,l.y-l.h*.31);ctx.lineTo(l.x+l.w*.31,l.y+l.h*.31);ctx.moveTo(l.x+l.w*.31,l.y-l.h*.31);ctx.lineTo(l.x-l.w*.31,l.y+l.h*.31)}ctx.stroke();ctx.restore()}
+    function draw(){cancelAnimationFrame(raf);const l=loaf();wood();parchment(l);loafBase(l,state.bakeProgress);guides(l);state.paths.forEach(p=>{strokePath(p,l);if(p.repeat){strokePath(p,l,1);strokePath(p,l,2);strokePath(p,l,3)}});if(state.active)strokePath(state.active,l);if(state.baked){ctx.save();ctx.fillStyle='rgba(255,218,151,.16)';ctx.font='700 13px Inter,system-ui';ctx.textAlign='center';ctx.fillText('BAKED WITH THE LONESLICE LAME',l.x,l.y+l.h*.61);ctx.restore()}}
+    function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+    function start(e){if(state.baked||glow.classList.contains('active'))return;const p=point(e);if(!isInside(p.x,p.y))return;canvas.setPointerCapture(e.pointerId);const l=loaf();state.active={depth:state.depth,repeat:state.repeat,points:[norm(p.x,p.y,l)]};hint.style.opacity=0;moveLame(p,null)}
+    function move(e){if(!state.active)return;const p=point(e),l=loaf();if(!isInside(p.x,p.y))return;const prev=state.active.points[state.active.points.length-1],n=norm(p.x,p.y,l);if(Math.hypot(n.x-prev.x,n.y-prev.y)<.012)return;state.active.points.push(n);const pp=denorm(prev,l);moveLame(p,Math.atan2(p.y-pp.y,p.x-pp.x));draw()}
+    function end(){if(!state.active)return;if(state.active.points.length>1)state.paths.push(state.active);state.active=null;lame.classList.remove('show');draw();buttons()}
+    function moveLame(p,a){const deg=((a??-.65)*180/Math.PI)+78;lame.style.left=(p.x+10)+'px';lame.style.top=(p.y-20)+'px';lame.style.transform=`rotate(${deg}deg) translate(-8px,-7px) scale(.74)`;lame.classList.add('show')}
+    function buttons(){document.getElementById('undoBtn').disabled=!state.paths.length||state.baked;document.getElementById('clearBtn').disabled=!state.paths.length||state.baked;document.getElementById('bakeBtn').disabled=!state.paths.length||state.baked}
+    function setActive(group,id){group.forEach(x=>document.getElementById(x).classList.toggle('active',x===id))}
+    function reset(){state.paths=[];state.active=null;state.baked=false;state.bakeProgress=0;result.classList.remove('show');glow.classList.remove('active');document.querySelector('.setup').style.visibility='visible';document.querySelector('.toolbar').style.visibility='visible';stepLabel.textContent='Score your loaf';hint.textContent='Draw directly on the dough';hint.style.opacity=1;draw();buttons()}
+    function bake(){if(!state.paths.length)return;stepLabel.textContent='In the oven';document.querySelector('.setup').style.visibility='hidden';document.querySelector('.toolbar').style.visibility='hidden';hint.style.opacity=0;glow.classList.add('active');const start=performance.now(),duration=3200;function frame(now){const t=Math.min(1,(now-start)/duration);state.bakeProgress=Math.max(0,(t-.28)/.72);draw();if(t<1){raf=requestAnimationFrame(frame)}else{state.baked=true;state.bakeProgress=1;document.getElementById('ovenTitle').textContent='The reveal';document.getElementById('ovenSub').textContent='Your loaf opened beautifully';setTimeout(()=>{glow.classList.remove('active');result.classList.add('show');stepLabel.textContent='Fresh from the oven'},650)}}raf=requestAnimationFrame(frame)}
+    function toast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),1800)}
+    function saved(){try{return JSON.parse(localStorage.getItem('loneslice-patterns')||'[]')}catch{return[]}}
+    function savePattern(){if(!state.paths.length){toast('Score a pattern first');return}const all=saved();all.unshift({id:Date.now(),name:`${state.shape==='round'?'Round':'Oval'} pattern ${all.length+1}`,shape:state.shape,paths:state.paths});localStorage.setItem('loneslice-patterns',JSON.stringify(all.slice(0,20)));toast('Pattern saved on this device')}
+    function showPatterns(){const wrap=document.getElementById('patterns'),list=document.getElementById('patternList'),all=saved();list.innerHTML='';if(!all.length){list.innerHTML='<div class="empty">Your saved patterns will appear here.</div>'}else all.forEach((p,i)=>{const row=document.createElement('div');row.className='pattern-item';row.innerHTML=`<div><span>${p.name}</span><small>${p.paths.length} scores · ${p.shape}</small></div><button type="button">Use</button>`;row.querySelector('button').onclick=()=>{state.shape=p.shape;state.paths=p.paths;setActive(['roundBtn','ovalBtn'],p.shape==='round'?'roundBtn':'ovalBtn');closePatterns();resetLoaded();toast('Pattern loaded')};list.appendChild(row)});wrap.classList.add('open');wrap.setAttribute('aria-hidden','false')}
+    function resetLoaded(){state.baked=false;state.bakeProgress=0;result.classList.remove('show');document.querySelector('.setup').style.visibility='visible';document.querySelector('.toolbar').style.visibility='visible';stepLabel.textContent='Score your loaf';draw();buttons()}
+    function closePatterns(){const w=document.getElementById('patterns');w.classList.remove('open');w.setAttribute('aria-hidden','true')}
+    canvas.addEventListener('pointerdown',start);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+    document.getElementById('roundBtn').onclick=()=>{state.shape='round';setActive(['roundBtn','ovalBtn'],'roundBtn');draw()};
+    document.getElementById('ovalBtn').onclick=()=>{state.shape='oval';setActive(['roundBtn','ovalBtn'],'ovalBtn');draw()};
+    document.getElementById('deepBtn').onclick=()=>{state.depth='deep';setActive(['deepBtn','shallowBtn'],'deepBtn')};
+    document.getElementById('shallowBtn').onclick=()=>{state.depth='shallow';setActive(['deepBtn','shallowBtn'],'shallowBtn')};
+    document.getElementById('guideBtn').onclick=e=>{state.guides=!state.guides;e.currentTarget.classList.toggle('active',state.guides);draw()};
+    document.getElementById('repeatBtn').onclick=e=>{state.repeat=!state.repeat;e.currentTarget.classList.toggle('active',state.repeat);toast(state.repeat?'New strokes will repeat four ways':'Repeat turned off')};
+    document.getElementById('undoBtn').onclick=()=>{state.paths.pop();draw();buttons()};
+    document.getElementById('clearBtn').onclick=()=>{state.paths=[];draw();buttons()};
+    document.getElementById('zoomInBtn').onclick=()=>{state.zoom=Math.min(1.35,state.zoom+.1);draw()};
+    document.getElementById('zoomOutBtn').onclick=()=>{state.zoom=Math.max(.8,state.zoom-.1);draw()};
+    document.getElementById('savePatternBtn').onclick=savePattern;document.getElementById('patternsBtn').onclick=showPatterns;document.getElementById('closePatterns').onclick=closePatterns;document.getElementById('patterns').onclick=e=>{if(e.target.id==='patterns')closePatterns()};
+    document.getElementById('bakeBtn').onclick=bake;document.getElementById('againBtn').onclick=reset;
+    document.getElementById('downloadBtn').onclick=()=>{const a=document.createElement('a');a.download='my-loneslice-loaf.png';a.href=canvas.toDataURL('image/png');a.click();toast('Loaf image saved')};
+    new ResizeObserver(size).observe(stage);buttons();
+  })();
+  </script>
+</body>
+</html>
