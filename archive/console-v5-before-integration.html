@@ -177,6 +177,9 @@
     const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
     const stage=document.getElementById('stage'),lame=document.getElementById('lame'),hint=document.getElementById('hint');
     const glow=document.getElementById('bakeGlow'),result=document.getElementById('result'),stepLabel=document.getElementById('stepLabel');
+    const textures={raw:new Image(),baked:new Image(),crumb:new Image()};
+    textures.raw.src='assets/dough-raw-texture.webp';textures.baked.src='assets/crust-baked-texture.webp';textures.crumb.src='assets/crumb-open-texture.webp';
+    Object.values(textures).forEach(img=>{img.decoding='async';img.onload=()=>draw()});
     const state={shape:'round',depth:'deep',guideType:'none',repeat:false,erase:false,zoom:1,panX:0,panY:0,rotation:0,paths:[],active:null,baked:false,bakeProgress:0};
     const pointers=new Map();
     let cssW=0,cssH=0,dpr=1,raf=0,toastTimer=0,drawPointer=null,drawSample=null,viewGesture=null,suppressUntilLift=false,eraseSnapshot=null,eraseChanged=false,retrace=null;
@@ -192,77 +195,46 @@
     function wood(){const g=ctx.createLinearGradient(0,0,cssW,cssH);g.addColorStop(0,'#6f3c22');g.addColorStop(.5,'#4c2819');g.addColorStop(1,'#794528');ctx.fillStyle=g;ctx.fillRect(0,0,cssW,cssH);ctx.globalAlpha=.12;for(let i=0;i<18;i++){ctx.strokeStyle=i%2?'#f0b97a':'#1f0e08';ctx.lineWidth=1+(i%3)*.55;ctx.beginPath();ctx.moveTo(0,(i/18)*cssH);ctx.bezierCurveTo(cssW*.3,(i/18)*cssH+7,cssW*.7,(i/18)*cssH-8,cssW,(i/18)*cssH+3);ctx.stroke()}ctx.globalAlpha=1}
     function parchment(l){ctx.save();ctx.shadowColor='rgba(25,10,3,.38)';ctx.shadowBlur=18;ctx.fillStyle='#d7b980';ctx.beginPath();ctx.roundRect(Math.max(16,l.x-l.baseW*.64),Math.max(22,l.y-l.baseH*.72),Math.min(cssW-32,l.baseW*1.28),Math.min(cssH-44,l.baseH*1.44),18);ctx.fill();ctx.restore()}
     function turntable(l){ctx.save();ctx.translate(l.x,l.y+8);ctx.rotate(state.rotation);ctx.fillStyle='rgba(42,19,10,.28)';ctx.strokeStyle='rgba(242,193,123,.18)';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,l.baseW*.57,l.baseH*.6,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.restore()}
-    function loafBase(l,p){ctx.save();ctx.translate(l.x,l.y);ctx.rotate(state.rotation);ctx.scale(1,l.h/l.w);const radius=l.w/2;const g=ctx.createRadialGradient(-l.w*.14,-l.w*.18,l.w*.05,0,0,radius);if(p>0){g.addColorStop(0,`rgb(${224-45*p},${173-63*p},${103-54*p})`);g.addColorStop(.64,`rgb(${194-55*p},${127-54*p},${64-32*p})`);g.addColorStop(1,`rgb(${119-35*p},${67-28*p},${34-15*p})`)}else{g.addColorStop(0,'#f3dfb7');g.addColorStop(.7,'#d9ba83');g.addColorStop(1,'#b58b55')}ctx.shadowColor='rgba(28,10,3,.45)';ctx.shadowBlur=28;ctx.shadowOffsetY=13;ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();ctx.clip();ctx.globalAlpha=.18;for(let i=0;i<130;i++){const a=(i*137.5)*Math.PI/180,rr=radius*Math.sqrt((i+.5)/130);ctx.fillStyle=i%3?'#fff6df':'#7c4729';ctx.beginPath();ctx.arc(Math.cos(a)*rr,Math.sin(a)*rr,1+(i%3)*.35,0,Math.PI*2);ctx.fill()}ctx.restore()}
+    function textureReady(img){return img.complete&&img.naturalWidth>0}
+    function drawLoafTexture(img,l,alpha=1,shiftX=0,shiftY=0){if(!textureReady(img)||alpha<=0)return;ctx.save();ctx.globalAlpha=alpha;ctx.translate(l.x,l.y);ctx.rotate(state.rotation);ctx.scale(1,l.h/l.w);ctx.drawImage(img,-l.w/2+shiftX,-l.w/2+shiftY,l.w,l.w);ctx.restore()}
+    function loafBase(l,p){ctx.save();ctx.translate(l.x,l.y);ctx.rotate(state.rotation);ctx.scale(1,l.h/l.w);const radius=l.w/2,base=ctx.createRadialGradient(-radius*.3,-radius*.34,radius*.04,0,0,radius);base.addColorStop(0,p?'#dfaf70':'#f0dfbd');base.addColorStop(.7,p?'#b96a2f':'#d5b681');base.addColorStop(1,p?'#6e3217':'#a97d4d');ctx.shadowColor='rgba(28,10,3,.48)';ctx.shadowBlur=30;ctx.shadowOffsetY=14;ctx.fillStyle=base;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();ctx.restore();ctx.save();ctx.beginPath();ctx.ellipse(l.x,l.y,l.w/2,l.h/2,state.rotation,0,Math.PI*2);ctx.clip();drawLoafTexture(textures.raw,l,1-p);drawLoafTexture(textures.baked,l,p);const shade=ctx.createRadialGradient(l.x-l.w*.15,l.y-l.h*.2,l.w*.03,l.x,l.y,l.w*.55);shade.addColorStop(0,'rgba(255,255,255,.26)');shade.addColorStop(.52,'rgba(255,255,255,.02)');shade.addColorStop(1,`rgba(45,18,6,${.28+p*.14})`);ctx.fillStyle=shade;ctx.fillRect(l.x-l.w/2,l.y-l.h/2,l.w,l.h);ctx.restore()}
     function norm(x,y,l){const dx=x-l.x,dy=y-l.y,c=Math.cos(-state.rotation),s=Math.sin(-state.rotation);return{x:(dx*c-dy*s)/(l.w/2),y:(dx*s+dy*c)/(l.h/2)}}
     function isInside(x,y){const p=norm(x,y,loaf());return p.x*p.x+p.y*p.y<=.98}
     function denorm(pt,l){const dx=pt.x*l.w/2,dy=pt.y*l.h/2,c=Math.cos(state.rotation),s=Math.sin(state.rotation);return{x:l.x+dx*c-dy*s,y:l.y+dx*s+dy*c}}
     function transformPoint(pt,turn,mirror){let x=pt.x,y=pt.y;if(mirror)x=-x;const a=turn*Math.PI/2;return{x:x*Math.cos(a)-y*Math.sin(a),y:x*Math.sin(a)+y*Math.cos(a)}}
     function sampledPath(path,l,turn,mirror){const raw=path.points.map(p=>{const q=denorm(transformPoint(p,turn,mirror),l);return{x:q.x,y:q.y,d:Number.isFinite(p.d)?p.d:.58}}),pts=[];for(let i=0;i<raw.length-1;i++){const a=raw[i],b=raw[i+1],distance=Math.hypot(b.x-a.x,b.y-a.y),steps=Math.max(2,Math.ceil(distance/6));for(let s=0;s<steps;s++){const t=s/steps;pts.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,d:a.d+(b.d-a.d)*t})}}pts.push(raw[raw.length-1]);return pts}
-    function ribbonPath(pts,halfWidths,offsets){const normals=pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],length=Math.max(.001,Math.hypot(b.x-a.x,b.y-a.y));return{x:-(b.y-a.y)/length,y:(b.x-a.x)/length}});ctx.beginPath();pts.forEach((p,i)=>{const n=normals[i],o=offsets?offsets[i]:0,x=p.x+n.x*(o+halfWidths[i]),y=p.y+n.y*(o+halfWidths[i]);if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});for(let i=pts.length-1;i>=0;i--){const p=pts[i],n=normals[i],o=offsets?offsets[i]:0;ctx.lineTo(p.x+n.x*(o-halfWidths[i]),p.y+n.y*(o-halfWidths[i]))}ctx.closePath()}
+    function pathNormals(pts){return pts.map((p,i)=>{const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],length=Math.max(.001,Math.hypot(b.x-a.x,b.y-a.y));return{x:-(b.y-a.y)/length,y:(b.x-a.x)/length}})}
+    function openingPath(pts,normals,leftWidths,rightWidths){ctx.beginPath();pts.forEach((p,i)=>{const n=normals[i],x=p.x+n.x*leftWidths[i],y=p.y+n.y*leftWidths[i];if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});for(let i=pts.length-1;i>=0;i--){const p=pts[i],n=normals[i];ctx.lineTo(p.x-n.x*rightWidths[i],p.y-n.y*rightWidths[i])}ctx.closePath()}
+    function traceBank(pts,normals,widths,side,extra=0){ctx.beginPath();pts.forEach((p,i)=>{const n=normals[i],distance=side*widths[i]+side*extra,x=p.x+n.x*distance,y=p.y+n.y*distance;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)})}
+    function bankBandPath(pts,normals,widths,bandWidths,side){ctx.beginPath();pts.forEach((p,i)=>{const n=normals[i],distance=side*widths[i],x=p.x+n.x*distance,y=p.y+n.y*distance;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y)});for(let i=pts.length-1;i>=0;i--){const p=pts[i],n=normals[i],distance=side*(widths[i]+bandWidths[i]);ctx.lineTo(p.x+n.x*distance,p.y+n.y*distance)}ctx.closePath()}
     function strokePath(path,l,turn=0,mirror=false){
       if(path.points.length<2)return;
       const pts=sampledPath(path,l,turn,mirror);
       if(pts.length<3)return;
-      const deep=path.depth==='deep',baked=state.bakeProgress,edgeSide=mirror?1:-1,lengths=[0];
+      const deep=path.depth==='deep',baked=state.bakeProgress,lengths=[0];
       for(let i=1;i<pts.length;i++)lengths[i]=lengths[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y);
       const total=Math.max(1,lengths[lengths.length-1]),seed=total*.019+turn*1.73+(mirror?4.1:0),zoomWeight=Math.pow(state.zoom,.3);
       const profiles=lengths.map((v,i)=>{
         const t=v/total,lens=Math.pow(Math.max(0,Math.sin(Math.PI*t)),deep?.92:1.28);
-        const organic=1+lens*(Math.sin(t*23+seed)*.035+Math.sin(t*47+seed*.63)*.02);
         const storedDepth=Math.max(.06,Math.min(deep?1.48:.82,pts[i].d));
-        return{t,lens:lens*organic,d:storedDepth,openDepth:Math.min(1,storedDepth/(deep?1.34:.76))};
+        return{t,lens,d:storedDepth,openDepth:Math.min(1,storedDepth/(deep?1.34:.76))};
       });
-      const bloomLimit=deep?Math.min(total*.32,l.w*.235,l.h*.34):Math.min(total*.052,l.w*.026,l.h*.044);
-      const widths=profiles.map(p=>{
-        const fresh=(deep?1.05+p.d*3.35:.44+p.d*1.42)*zoomWeight;
-        const opened=deep?1.4+bloomLimit*Math.pow(p.openDepth,.84):.7+bloomLimit*(.2+p.openDepth*.8);
-        return((1-baked)*fresh+baked*opened)*p.lens;
-      });
-      const cavityOffsets=widths.map(w=>edgeSide*w*baked*.035);
-      const shadowWidths=widths.map((w,i)=>w*(.42+.08*profiles[i].d));
-      const shadowOffsets=widths.map(w=>edgeSide*w*.52);
-      const lightWidths=widths.map((w,i)=>w*(.31+.035*Math.sin(profiles[i].t*31+seed)));
-      const lightOffsets=widths.map(w=>-edgeSide*w*.64);
-      const fissureWidths=widths.map((w,i)=>Math.min(deep?5.4:2.4,(deep?.62+profiles[i].d*1.75:.42+profiles[i].d*.72)+w*(deep?.018:.012))*profiles[i].lens);
-      const fissureOffsets=widths.map(w=>-edgeSide*w*baked*.055);
+      const bloomLimit=deep?Math.min(total*.31,l.w*.23,l.h*.33):Math.min(total*.075,l.w*.035,l.h*.055);
+      const centerWidths=profiles.map(p=>{const fresh=(deep?.42+p.d*2.18:.2+p.d*.72)*zoomWeight,opened=deep?1.2+bloomLimit*Math.pow(p.openDepth,.86):.45+bloomLimit*(.12+p.openDepth*.88);return((1-baked)*fresh+baked*opened)*p.lens});
+      const leftWidths=centerWidths.map((w,i)=>w*(1+Math.sin(profiles[i].t*31+seed)*.065+Math.sin(profiles[i].t*79+seed*.7)*.028));
+      const rightWidths=centerWidths.map((w,i)=>w*(.88+Math.sin(profiles[i].t*43+seed*1.2)*.072+Math.sin(profiles[i].t*91+seed)*.024));
+      const normals=pathNormals(pts),middle=Math.floor(normals.length/2),lightDot=normals[middle].x*-.65+normals[middle].y*-.76,litSide=lightDot>=0?1:-1,shadowSide=-litSide,litWidths=litSide===1?leftWidths:rightWidths,shadowWidths=shadowSide===1?leftWidths:rightWidths;
 
       ctx.save();
       ctx.beginPath();ctx.ellipse(l.x,l.y,l.w/2,l.h/2,state.rotation,0,Math.PI*2);ctx.clip();
+      openingPath(pts,normals,leftWidths,rightWidths);ctx.save();ctx.clip();
+      const rawInterior=ctx.createLinearGradient(l.x-l.w*.2,l.y-l.h*.25,l.x+l.w*.18,l.y+l.h*.28);rawInterior.addColorStop(0,'#d9b887');rawInterior.addColorStop(.58,'#a97c50');rawInterior.addColorStop(1,'#715038');ctx.fillStyle=rawInterior;ctx.fillRect(l.x-l.w/2,l.y-l.h/2,l.w,l.h);drawLoafTexture(textures.raw,l,(1-baked)*.72,7,-5);drawLoafTexture(textures.crumb,l,baked);if(baked<1){ctx.fillStyle=`rgba(74,45,28,${(1-baked)*(deep?.22:.13)})`;ctx.fillRect(l.x-l.w/2,l.y-l.h/2,l.w,l.h)}ctx.restore();
 
-      ribbonPath(pts,widths,cavityOffsets);
-      const cavity=ctx.createLinearGradient(0,l.y-l.h*.36,0,l.y+l.h*.36);
-      cavity.addColorStop(0,state.baked||baked>0?(deep?'#743414':'#8b5430'):(deep?'#916442':'#ad835b'));
-      cavity.addColorStop(.46,state.baked||baked>0?(deep?'#4a1909':'#6d371b'):(deep?'#6e4028':'#916746'));
-      cavity.addColorStop(1,state.baked||baked>0?(deep?'#2a0d05':'#4b2411'):(deep?'#4b2819':'#745035'));
-      ctx.fillStyle=cavity;ctx.shadowColor='rgba(34,10,3,.46)';ctx.shadowBlur=deep?2+baked*7:2+baked*2;ctx.shadowOffsetX=edgeSide*(1+baked*3);ctx.shadowOffsetY=1+baked*2;ctx.fill();
+      if(deep&&baked>.035){const earWidths=profiles.map((p,i)=>(.7+baked*(2.4+centerWidths[i]*.045))*p.lens);bankBandPath(pts,normals,litWidths,earWidths,litSide);ctx.save();ctx.clip();drawLoafTexture(textures.baked,l,.92,litSide*3,-2);ctx.fillStyle=`rgba(226,137,61,${.1+baked*.12})`;ctx.fillRect(l.x-l.w/2,l.y-l.h/2,l.w,l.h);ctx.restore()}
 
-      ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
-      ribbonPath(pts,shadowWidths,shadowOffsets);
-      const shadowWall=ctx.createLinearGradient(0,l.y-l.h*.3,0,l.y+l.h*.3);
-      shadowWall.addColorStop(0,state.baked||baked>0?'rgba(85,31,11,.88)':'rgba(99,57,34,.78)');
-      shadowWall.addColorStop(1,state.baked||baked>0?'rgba(37,10,4,.95)':'rgba(58,30,18,.84)');
-      ctx.fillStyle=shadowWall;ctx.fill();
-
-      ribbonPath(pts,lightWidths,lightOffsets);
-      const litWall=ctx.createLinearGradient(0,l.y-l.h*.34,0,l.y+l.h*.34);
-      litWall.addColorStop(0,state.baked||baked>0?'rgba(250,193,112,.96)':'rgba(255,239,207,.94)');
-      litWall.addColorStop(.52,state.baked||baked>0?'rgba(211,122,51,.94)':'rgba(226,190,137,.91)');
-      litWall.addColorStop(1,state.baked||baked>0?'rgba(124,52,18,.92)':'rgba(157,105,65,.88)');
-      ctx.fillStyle=litWall;ctx.fill();
-
-      ribbonPath(pts,fissureWidths,fissureOffsets);
-      const fissure=ctx.createLinearGradient(0,l.y-l.h*.28,0,l.y+l.h*.28);
-      fissure.addColorStop(0,'rgba(64,20,7,.94)');fissure.addColorStop(.5,'rgba(24,6,2,.98)');fissure.addColorStop(1,'rgba(8,2,1,.98)');
-      ctx.fillStyle=fissure;ctx.shadowColor='rgba(10,2,0,.75)';ctx.shadowBlur=1.5+baked*2;ctx.shadowOffsetX=edgeSide*(1+baked);ctx.fill();
-
-      if(deep&&baked>.02){
-        const earOffsets=widths.map(w=>-edgeSide*w*(.94+.055*baked));
-        const earWidths=widths.map((w,i)=>(.46+baked*(1.15+w*.075))*profiles[i].lens);
-        ribbonPath(pts,earWidths,earOffsets);
-        const ear=ctx.createLinearGradient(0,l.y-l.h*.35,0,l.y+l.h*.35);
-        ear.addColorStop(0,'rgba(239,170,83,.95)');ear.addColorStop(.5,'rgba(189,91,31,.96)');ear.addColorStop(1,'rgba(101,34,11,.96)');
-        ctx.fillStyle=ear;ctx.shadowColor='rgba(39,10,2,.6)';ctx.shadowBlur=2+baked*5;ctx.shadowOffsetX=edgeSide*(2+baked*3);ctx.shadowOffsetY=1+baked*2;ctx.fill();
-      }
+      traceBank(pts,normals,shadowWidths,shadowSide);ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=`rgba(58,29,16,${.22+baked*.34})`;ctx.lineWidth=(deep?1.05:0.72)+baked*(deep?2.1:.65);ctx.shadowColor=`rgba(37,15,6,${.24+baked*.32})`;ctx.shadowBlur=1+baked*(deep?5:2);ctx.shadowOffsetX=shadowSide*normals[middle].x*(1+baked*2);ctx.shadowOffsetY=1+baked*2;ctx.stroke();
+      ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;traceBank(pts,normals,litWidths,litSide);ctx.strokeStyle=baked>.45?'rgba(255,226,174,.84)':'rgba(255,246,220,.66)';ctx.lineWidth=(deep?1.15:.82)+baked*(deep?1.55:.55);ctx.stroke();
+      if(deep&&baked>.08){const outer=litWidths.map((w,i)=>w+(.8+baked*(2.4+centerWidths[i]*.045))*profiles[i].lens);traceBank(pts,normals,outer,litSide);ctx.strokeStyle=`rgba(151,69,24,${.18+baked*.24})`;ctx.lineWidth=.65+baked*.8;ctx.stroke()}
       ctx.restore();
     }
     function guideGeometry(type){const lines=[];const add=(a,b)=>lines.push([a,b]);if(type==='cross'){add({x:-.9,y:0},{x:.9,y:0});add({x:0,y:-.9},{x:0,y:.9})}if(type==='grid'){[-.34,0,.34].forEach(v=>{add({x:v,y:-.9},{x:v,y:.9});add({x:-.9,y:v},{x:.9,y:v})})}if(type==='spokes'){[0,Math.PI/4,Math.PI/2,3*Math.PI/4].forEach(a=>add({x:-Math.cos(a),y:-Math.sin(a)},{x:Math.cos(a),y:Math.sin(a)}))}if(type==='diamond'){[-.55,0,.55].forEach(k=>{add({x:-1,y:-1+k},{x:1,y:1+k});add({x:-1,y:1-k},{x:1,y:-1-k})})}if(type==='wheat'){add({x:0,y:-.82},{x:0,y:.82});[-.58,-.28,.02,.32].forEach(y=>{add({x:0,y},{x:-.34,y:y-.2});add({x:0,y:y+.1},{x:.34,y:y-.1})})}return lines}

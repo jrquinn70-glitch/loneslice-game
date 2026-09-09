@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {JSDOM} from 'jsdom';
+const require=createRequire(import.meta.url),native=require(require.resolve('@napi-rs/canvas',{paths:[process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES]}));
+const html=await fs.readFile('.build/LoneSlice_Game_Console.html','utf8');
+// Component/event tests with a stub GPU. Native GLSL is tested separately.
+const dom=new JSDOM(html,{url:'https://console.test',runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window,errors=[];w.addEventListener('error',e=>errors.push(e.error));
+const canvases=new WeakMap(),contexts=new WeakMap();
+function backing(c){let v=canvases.get(c);if(!v){v=native.createCanvas(c.width||300,c.height||150);canvases.set(c,v)}if(v.width!==c.width)v.width=c.width;if(v.height!==c.height)v.height=c.height;return v}
+const gl=new Proxy({COMPILE_STATUS:1,LINK_STATUS:2,getShaderParameter:()=>true,getProgramParameter:()=>true,getAttribLocation:()=>0,getUniformLocation:()=>({})},{get:(t,k)=>k in t?t[k]:/^[A-Z_0-9]+$/.test(k)?1:()=>({})});
+w.HTMLCanvasElement.prototype.getContext=function(type){if(type==='webgl2')return gl;if(contexts.has(this))return contexts.get(this);const c=this,ctx=backing(c).getContext('2d'),proxy=new Proxy(ctx,{get(t,k){backing(c);if(k==='drawImage')return (image,...args)=>t.drawImage(image instanceof w.HTMLCanvasElement?backing(image):image,...args);return typeof t[k]==='function'?t[k].bind(t):t[k]},set(t,k,v){t[k]=v;return true}});contexts.set(this,proxy);return proxy};
+w.HTMLCanvasElement.prototype.toBlob=function(fn,type='image/png'){fn(new w.Blob([backing(this).toBuffer(type)],{type}))};
+w.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,width:800,height:700,right:800,bottom:700});
+w.HTMLCanvasElement.prototype.setPointerCapture=()=>{};
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
+w.URL.createObjectURL=()=> 'blob:console-test';w.URL.revokeObjectURL=()=>{};
+w.Image=class{decode(){return Promise.resolve()}};
+w.Worker=class{postMessage(data){queueMicrotask(()=>this.onmessage?.({data:{id:data.id,size:1,fields:Array.from({length:4},()=>new Float32Array(4))}}))}};
+w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:true});
+w.requestAnimationFrame=fn=>w.setTimeout(()=>fn(w.performance.now()+1000),0);
+const scripts=[...w.document.querySelectorAll('script')];for(const s of scripts)w.eval(s.textContent);
+const tick=()=>new Promise(r=>setTimeout(r,15));await tick();await tick();
+const $=id=>w.document.getElementById(id),click=id=>$(id).click(),tool=name=>w.document.querySelector(`[data-tool="${name}"]`).click(),mode=name=>w.document.querySelector(`[data-mode="${name}"]`).click();
+assert.equal($('render-message').hidden,true);assert.equal($('guide-grid').children.length,20);assert.equal($('stencil-grid').children.length,10);
+tool('guides');$('guide-grid').firstElementChild.click();click('edit-guide');assert.equal($('designer-controls').hidden,false);assert.equal($('bake-button').disabled,true);click('practice-template');assert.equal($('designer-controls').hidden,true);assert.equal($('guide-name').textContent,'My template');
+tool('stencil');click('brush-flour');assert.equal($('base-flour').value,'4');click('place-stencil');assert.equal($('dust-stencil').disabled,false);click('dust-stencil');click('lift-stencil');assert.equal($('dust-stencil').disabled,true);assert.equal($('place-stencil').disabled,false);
+click('bake-button');await tick();assert.equal($('loaf-state').textContent,'Baked loaf');assert.equal($('result-strip').hidden,false);click('compare-button');assert.equal($('loaf-state').textContent,'Raw comparison');click('return-button');assert.equal($('loaf-state').textContent,'Raw dough');
+tool('string');click('press-string');assert.equal($('undo-button').disabled,false);click('undo-button');assert.equal($('redo-button').disabled,false);click('redo-button');
+// Real two-pointer events take different endpoints, hold, and create one impression.
+function pointer(type,id,x,y){const e=new w.Event(type);Object.assign(e,{pointerId:id,clientX:x,clientY:y});$('loaf').dispatchEvent(e)}
+pointer('pointerdown',1,144,430);pointer('pointerdown',2,654,340);await new Promise(r=>setTimeout(r,730));pointer('pointerup',1,144,430);pointer('pointerup',2,654,340);assert.match($('toast').textContent,/String impression/);
+mode('designer');assert.equal($('designer-controls').hidden,false);mode('arena');await tick();assert.equal($('arena').hidden,false);assert.match($('arena-status').textContent,/publish|preview/i);mode('bench');assert.equal($('workbench').hidden,false);assert.equal($('designer-controls').hidden,true);
+tool('stencil');click('design-stencil');assert.equal($('design-layer').value,'stencil');assert.equal($('brush-field').hidden,false);click('practice-template');assert.equal($('designer-controls').hidden,true);
+// Keyboard scoring and pointer cancel must remain undoable without malformed paths.
+tool('score');$('loaf').focus();$('loaf').dispatchEvent(new w.KeyboardEvent('keydown',{code:'Space',key:' ',bubbles:true}));$('loaf').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));$('loaf').dispatchEvent(new w.KeyboardEvent('keydown',{code:'Space',key:' ',bubbles:true}));assert.equal($('undo-button').disabled,false);
+pointer('pointerdown',3,400,330);pointer('pointermove',3,430,420);pointer('pointercancel',3,430,420);
+click('help-button');assert.equal($('modal').open,true);assert.match($('modal-body').textContent,/negative|cutouts|stencil/i);click('close-modal');
+await new Promise(r=>setTimeout(r,550));const draft=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft'));assert.ok(draft.design.cuts.every(p=>p.points.length>=2));
+assert.deepEqual(errors,[]);dom.window.close();
+console.log('PASS: component events for guide/designer/practice, stencil dust/lift, bake/comparison, undo/redo, two-pointer string, mode restoration, keyboard scoring, pointer cancellation, help, and draft recovery. GPU and service covered separately.');

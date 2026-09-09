@@ -1,0 +1,15 @@
+{
+  "name": "loneslice-score-bake",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/console.mjs && node tests/interactions.mjs",
+    "db:generate": "drizzle-kit generate"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.4",
+    "drizzle-orm": "0.44.5",
+    "jsdom": "26.1.0"
+  }
+}
