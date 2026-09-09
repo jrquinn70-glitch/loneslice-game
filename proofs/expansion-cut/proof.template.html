@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoneSlice — One cut, three states</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f0e7;color:#302f29;font:16px/1.5 system-ui,sans-serif}main{max-width:1420px;margin:auto;padding:45px 28px 64px}.eyebrow{font-size:11px;letter-spacing:.22em;font-weight:700;color:#716844}h1{font:clamp(32px,5vw,58px)/1.08 Georgia,serif;letter-spacing:-.035em;margin:15px 0}h2{font:32px/1.2 Georgia,serif;margin:0 0 16px}p{max-width:700px;color:#686457}header{margin-bottom:30px}.badge{display:inline-block;font-size:12px;padding:6px 12px;background:#e5e8dc;color:#526048;border-radius:30px}.triptych{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}figure{margin:0;background:#eae6dc;overflow:hidden;border-radius:12px}figure img{display:block;width:100%;height:auto}figcaption{padding:0 22px 24px}.number{font-size:11px;letter-spacing:.14em;color:#76694b}.stage-name{font:26px/1.2 Georgia,serif;margin:9px 0}.description{font-size:14px;line-height:1.45;color:#656051;min-height:42px}.try{margin-top:56px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(270px,1fr);gap:36px;align-items:center}.canvas-wrap{position:relative;background:#eae6dc;border-radius:12px;overflow:hidden}canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}.state{position:absolute;top:20px;left:22px;font-size:11px;letter-spacing:.15em;color:#665d47;pointer-events:none}.controls{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0}button{border:1px solid #c9c3b4;background:transparent;color:#3e4133;border-radius:8px;padding:13px 18px;font:600 14px system-ui;cursor:pointer}button.primary{background:#4d5c40;color:#fff;border-color:#4d5c40}button:hover{filter:brightness(.95)}button:focus-visible,canvas:focus-visible{outline:3px solid #bd8053;outline-offset:3px}button:disabled{opacity:.45;cursor:wait}.hint{font-size:14px;color:#74705f}#status{min-height:48px;font-size:14px;color:#536145}.note{border-top:1px solid #d5d0c2;margin-top:50px;padding-top:18px;font-size:12px;color:#77705f}details{font-size:13px;color:#69614f;margin-top:18px}summary{cursor:pointer}@media(max-width:720px){main{padding:28px 16px}.triptych{grid-template-columns:1fr}.triptych figure{display:grid;grid-template-columns:52% 48%;align-items:center}figcaption{padding:16px 14px}.stage-name{font-size:22px}.description{font-size:13px}.try{grid-template-columns:1fr;gap:24px;margin-top:38px}.note{margin-top:30px}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">LONESLICE / SCORE &amp; BAKE</div><h1>One cut. Three states.</h1><p>A focused expansion-cut proof: the same incision opens, deepens when retraced, then blooms into golden exposed bread.</p><span class="badge">Isolated proof · not integrated into the game</span></header>
+<section class="triptych" aria-label="Three-stage cut comparison">
+<figure><img src="__RAW_POSTER__" alt="Floured raw dough with one thin incision, pointed at both ends and open in the middle."><figcaption><div class="number">01 / FIRST PASS</div><div class="stage-name">Raw cut</div><div class="description">A narrow opening. The skin separates; the tips stay pointed.</div></figcaption></figure>
+<figure><img src="__DEEPER_POSTER__" alt="The same raw incision retraced, with a deeper cavity and wider separation."><figcaption><div class="number">02 / SAME PATH</div><div class="stage-name">Retraced deeper</div><div class="description">More depth in the existing cut. No second line drawn on top.</div></figcaption></figure>
+<figure><img src="__BAKED_POSTER__" alt="The same incision after simulated baking, with a wide golden bloom and an asymmetrically raised crust edge."><figcaption><div class="number">03 / AFTER BAKING</div><div class="stage-name">Baked bloom</div><div class="description">A broad golden opening, a lifted crust edge, and exposed texture.</div></figcaption></figure>
+</section>
+<section class="try" aria-label="Interactive retrace test">
+<div class="canvas-wrap"><div class="state" id="state-label">RAW / RETRACE THE OPENING</div><canvas id="cut" width="700" height="630" tabindex="0" aria-label="Single-cut retrace test. Drag along the opening to deepen it. Keyboard users can use the Retrace once button."></canvas></div>
+<div><div class="eyebrow">TRY THE SAME INCISION</div><h2>Follow the opening<br>with your finger.</h2><p>Drag along the cut to deepen only the section you cross. Make another pass to deepen it further, then bake that same cut.</p><div class="controls"><button id="reset">Reset raw</button><button id="deepen">Retrace once</button><button class="primary" id="bake">Bake this cut</button></div><div id="status" role="status" aria-live="polite">Preparing the live cut…</div><p class="hint">“Retrace once” is the keyboard-friendly full-length pass. Drawing outside the opening does nothing.</p><details><summary>What this proof does—and does not—test</summary><p>These images and the live test use the same textured 3D mesh renderer. Separation, recessed interior, edge lift, and directional shadows are geometry and lighting—not dark outline strokes.</p><p>This is an art-directed visual model, not a calibrated dough-physics solver. Freehand scoring, crossing cuts, loaf varieties, and the complete game remain outside this proof.</p></details></div>
+</section>
+<footer class="note">Reference-led visual prototype · One fixed incision · Full game and live site unchanged</footer>
+</main>
+<script type="module">
+__RENDERER__
+const $=id=>document.getElementById(id),canvas=$('cut'),context=canvas.getContext('2d');
+const state={depthSamples:Array(33).fill(.34),bake:0};
+let guide=[],workerReady=false,busy=false,pending=false,last=null,touched=new Set(),anyChange=false;
+const poster=new Image();poster.onload=()=>context.drawImage(poster,0,0,700,630);poster.src=__RAW_JSON__;
+const workerCode=__WORKER_JSON__;
+const workerURL=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));
+const worker=new Worker(workerURL,{type:'module'});URL.revokeObjectURL(workerURL);
+function setMessage(message){$('status').textContent=message}
+function requestRender(){pending=true;if(!workerReady||busy)return;pending=false;busy=true;worker.postMessage({kind:'render',settings:{...state,depthSamples:[...state.depthSamples],width:700,height:630,detail:190}})}
+worker.onmessage=event=>{
+  if(event.data.kind==='ready'){workerReady=true;requestRender();return}
+  if(event.data.kind==='error'){busy=false;setMessage('The live renderer could not finish. The three-stage comparison above remains available.');return}
+  const r=event.data;context.putImageData(new ImageData(r.pixels,r.width,r.height),0,0);guide=r.guide;busy=false;
+  if(pending)requestRender();
+  else if(state.bake)setMessage('Baked from this cut’s saved depth. Reset raw to make a different retrace.');
+  else setMessage(anyChange?'The crossed section is deeper. Retrace again or bake this cut.':'Ready. Drag along the opening, or choose “Retrace once.”');
+};
+worker.onerror=()=>{busy=false;setMessage('Live rendering is unavailable in this viewer. Open the downloaded HTML in a browser; the comparison above is still visible.')};
+async function loadTexture(source){const img=new Image();img.src=source;await img.decode();const c=document.createElement('canvas');c.width=c.height=768;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0,768,768);const rgba=ctx.getImageData(0,0,768,768).data,data=new Uint8Array(768*768*3);for(let i=0,j=0;i<rgba.length;i+=4){data[j++]=rgba[i];data[j++]=rgba[i+1];data[j++]=rgba[i+2]}return{data,width:768,height:768}}
+const sources=__TEXTURES_JSON__;
+Promise.all(Object.entries(sources).map(async([key,src])=>[key,await loadTexture(src)])).then(entries=>worker.postMessage({kind:'init',textures:Object.fromEntries(entries)})).catch(()=>setMessage('Textures could not load. The three-stage comparison remains available.'));
+const coords=e=>{const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*700/r.width,y:(e.clientY-r.top)*630/r.height}};
+canvas.addEventListener('pointerdown',e=>{if(state.bake||!guide.length)return;canvas.setPointerCapture(e.pointerId);last=coords(e);touched=new Set()});
+canvas.addEventListener('pointermove',e=>{if(!last||state.bake)return;const next=coords(e);if(deepenTrace(state.depthSamples,last,next,guide,touched,19)){anyChange=true;setMessage('Deepening the section under your finger…');requestRender()}last=next});
+const end=()=>{last=null};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',end);
+$('reset').onclick=()=>{state.depthSamples.fill(.34);state.bake=0;anyChange=false;$('state-label').textContent='RAW / RETRACE THE OPENING';$('deepen').disabled=false;requestRender()};
+$('deepen').onclick=()=>{state.depthSamples=state.depthSamples.map(d=>Math.min(.95,d+.43));anyChange=true;$('state-label').textContent='RAW / RETRACED DEEPER';requestRender()};
+$('bake').onclick=()=>{state.bake=1;$('deepen').disabled=true;$('state-label').textContent='BAKED / SAME SAVED CUT';setMessage('Rendering this cut’s baked expansion…');requestRender()};
+</script>
+</body></html>
