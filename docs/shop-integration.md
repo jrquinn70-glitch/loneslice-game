@@ -28,13 +28,14 @@ Before activating them, the existing store integration must:
 4. Attach the engraving design and the server-calculated $8 add-on to the matching cart line. The exported preview is not evidence of an order or payment.
 5. Confirm the matching current hold before payment capture, then use an authenticated payment event to mark it paid. Stale/expired payment must be reconciled by the real checkout integration; an arbitrary browser callback cannot mark a piece sold.
 
-The Sourdough Sammy strip uses the previously uploaded `IMG_3191.jpeg` character reference. Its destination is inactive because the actual assistant app URL was not found in official pages, saved files, or prior project context. Set `STORE.sammy.url` only after it is supplied.
+Sourdough Sammy now sits in the masthead beside a native hamburger disclosure menu. The menu contains Rewards, LoneSlice Home, Baking Assistant, and the existing My designs / How to play controls. Both assistant links share `STORE.sammy.url`; until the real URL is supplied, they open an honest connection-status dialog. The existing `IMG_3191.jpeg` character image is preserved. Game modes and the connection switch share the console toolbar below the masthead, including in Bake-off mode.
 
 ## Media provenance and limitations
 
 - Full-size Lame: https://www.loneslice.com/product/loneslice-lame-knife/4Q2SSM4ZOEXYEZIXV23GTZQT
 - Mini Lame: https://www.loneslice.com/product/lone-slice-mini-lame/XPJ5DJKLIKOGXQFSUFZ7I46A
 - Both product PNGs are unchanged official `og:image` assets. The knives occupy a small part of their photos, especially the Mini, so close-up engraving detail is limited. Owner-supplied close-up photos and approved engraving zones are still needed for production ordering.
+- Header medallion: owner-uploaded `0C6C2F60-5931-49D2-B577-66425B1AE0BE.jpeg` (`libfile_f028c5532f848191af5fe50cc8507e80`), copied byte-for-byte and displayed with a circular CSS crop.
 - Sammy: uploaded Library reference `libfile_ed4f82674d6081919470b6aebb011477`, copied without editing.
 
 The native console component tests exercise text and real PNG loading, selection, removal/undo, the online switch, and offline link blocking. No browser or physical-device performance test was performed for this update.
