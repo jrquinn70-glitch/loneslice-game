@@ -1,6 +1,7 @@
 import {ASSETS} from './assets.generated.mjs';
 import {database,session,rateLimit,sha} from './database.mjs';
 import {sanitizeDesign} from '../public/design.mjs';
+import {commerceConnection} from './commerce.mjs';
 const PUBLIC_ORIGIN='https://loneslice-score-bake.loneslice.chatgpt.site';
 const headers={'X-Content-Type-Options':'nosniff','Referrer-Policy':'strict-origin-when-cross-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://chatgpt.com"};
 const json=(data,status=200,cookie=null)=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...(cookie?{'Set-Cookie':cookie}:{})}});
@@ -14,6 +15,7 @@ function designJSON(value){let design;try{design=sanitizeDesign(value)}catch(e){
 const publicEntry=(e,owner=null)=>({id:e.id,title:e.title,baker:e.baker,challenge:e.challenge,createdAt:e.created_at,voteCount:e.vote_count,scoreSum:e.score_sum,imageUrl:'/api/entries/'+e.id+'/image',owned:e.owner===owner});
 async function apiRequest(request,env,url){const db=database(env),route=url.pathname.slice(4),method=request.method;
  if(method!=='GET'&&method!=='HEAD'){if(request.headers.get('Origin')!==url.origin)fail('This action must come from the Score & Bake console.',403);if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail('Use a JSON request.',415)}
+ if(route.startsWith('/commerce/'))return json(commerceConnection(route,method));
  const imageId=route.match(/^\/entries\/([a-f0-9-]{36})\/image$/)?.[1];if(imageId&&method==='GET'){if(!env.BUCKET)throw Error('STORAGE_UNAVAILABLE');const entry=await db.first('SELECT image_key FROM entries WHERE id = ?',imageId);if(!entry)fail('This loaf was not found.',404);const image=await env.BUCKET.get(entry.image_key);if(!image)fail('The loaf image is unavailable.',404);return new Response(image.body,{headers:{...headers,'Content-Type':'image/jpeg','Cache-Control':'public, max-age=300'}})}
  const identity=await session(request,db),reply=(data,status=200)=>json(data,status,identity.cookie);
  if(method!=='GET'&&method!=='HEAD'){await rateLimit(db,'session:'+identity.id,35);const ip=request.headers.get('CF-Connecting-IP');if(ip)await rateLimit(db,'network:'+await sha(ip),180)}

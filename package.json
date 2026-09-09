@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node tests/console.mjs && node tests/interactions.mjs",
+    "test": "node tests/console.mjs && node tests/interactions.mjs && node tests/commerce.mjs",
     "db:generate": "drizzle-kit generate"
   },
   "devDependencies": {

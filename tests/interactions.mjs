@@ -16,12 +16,12 @@ w.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,w
 w.HTMLCanvasElement.prototype.setPointerCapture=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
 w.URL.createObjectURL=()=> 'blob:console-test';w.URL.revokeObjectURL=()=>{};
-w.Image=class{decode(){return Promise.resolve()}};
+w.Image=native.Image;
 w.Worker=class{postMessage(data){queueMicrotask(()=>this.onmessage?.({data:{id:data.id,size:1,fields:Array.from({length:4},()=>new Float32Array(4))}}))}};
 w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:true});
 w.requestAnimationFrame=fn=>w.setTimeout(()=>fn(w.performance.now()+1000),0);
 const scripts=[...w.document.querySelectorAll('script')];for(const s of scripts)w.eval(s.textContent);
-const tick=()=>new Promise(r=>setTimeout(r,15));await tick();await tick();
+const tick=()=>new Promise(r=>setTimeout(r,15));for(let i=0;i<200&&!w.document.getElementById('render-message').hidden;i++)await tick();
 const $=id=>w.document.getElementById(id),click=id=>$(id).click(),tool=name=>w.document.querySelector(`[data-tool="${name}"]`).click(),mode=name=>w.document.querySelector(`[data-mode="${name}"]`).click();
 assert.equal($('render-message').hidden,true);assert.equal($('guide-grid').children.length,20);assert.equal($('stencil-grid').children.length,10);
 tool('guides');$('guide-grid').firstElementChild.click();click('edit-guide');assert.equal($('designer-controls').hidden,false);assert.equal($('bake-button').disabled,true);click('practice-template');assert.equal($('designer-controls').hidden,true);assert.equal($('guide-name').textContent,'My template');
@@ -38,5 +38,11 @@ tool('score');$('loaf').focus();$('loaf').dispatchEvent(new w.KeyboardEvent('key
 pointer('pointerdown',3,400,330);pointer('pointermove',3,430,420);pointer('pointercancel',3,430,420);
 click('help-button');assert.equal($('modal').open,true);assert.match($('modal-body').textContent,/negative|cutouts|stencil/i);click('close-modal');
 await new Promise(r=>setTimeout(r,550));const draft=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft'));assert.ok(draft.design.cuts.every(p=>p.points.length>=2));
+assert.equal($('knife-products').children.length,2);assert.equal($('online-mode').checked,false);assert.equal($('connection-label').textContent,'Offline play');
+$('online-mode').checked=true;$('online-mode').dispatchEvent(new w.Event('change'));assert.equal($('connection-label').textContent,'Online');$('online-mode').checked=false;$('online-mode').dispatchEvent(new w.Event('change'));assert.equal($('connection-label').textContent,'Offline play');
+const external=$('knife-products').querySelector('a'),open=new w.MouseEvent('click',{bubbles:true,cancelable:true});external.dispatchEvent(open);assert.equal(open.defaultPrevented,true);
+$('knife-products').querySelector('button').click();await new Promise(r=>setTimeout(r,150));assert.equal($('modal-title').textContent,'Make it yours');
+const button=text=>[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent===text);assert(button('Add text'));button('Add text').click();const wording=$('modal-body').querySelector('input[type=text]');wording.value='JOE Q';wording.dispatchEvent(new w.Event('change'));assert.match($('modal-body').querySelector('.engraving-layers').textContent,/JOE Q/);assert.match($('modal-body').textContent,/\+\$8\.00/);
+const logo=native.createCanvas(100,100);logo.getContext('2d').fillRect(10,10,80,80);const png=logo.toBuffer('image/png'),file=new w.File([png],'logo.png',{type:'image/png'});file.arrayBuffer=async()=>png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength);const upload=$('modal-body').querySelector('input[type=file]');Object.defineProperty(upload,'files',{value:[file],configurable:true});upload.dispatchEvent(new w.Event('change'));await new Promise(r=>setTimeout(r,150));assert.match($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);button('Remove artwork').click();assert.doesNotMatch($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);button('Undo').click();assert.match($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);click('close-modal');
 assert.deepEqual(errors,[]);dom.window.close();
-console.log('PASS: component events for guide/designer/practice, stencil dust/lift, bake/comparison, undo/redo, two-pointer string, mode restoration, keyboard scoring, pointer cancellation, help, and draft recovery. GPU and service covered separately.');
+console.log('PASS: game component events plus online/offline switching, offline link blocking, two actual product images, text and PNG engraving, engraving removal/undo, and $8 display. GPU and service covered separately.');
