@@ -1,4 +1,5 @@
 import {clamp,nearestPoint} from './design.mjs';
+import {finishFor} from './bake-finishes.mjs';
 
 // Two nearest *different* incisions per texel allow openings to merge without
 // drawing a perimeter at their intersection. Fields carry distance and depth,
@@ -51,7 +52,7 @@ uniform vec2 uShape;
 float sat(float x){return clamp(x,0.,1.);}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float nnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-vec4 profile(vec4 a,vec4 b){
+vec4 legacyProfile(vec4 a,vec4 b){
  float d=a.y,lens=a.z,len=a.w,kind=b.z;
  float raw=mix((.003+d*.015)*min(1.,len/.35),(.007+d*.10)*min(1.,len/1.65),kind);
  float baked=mix((.012+d*.07)*min(1.,len/.35),(.097+d*.30)*min(1.,len/1.65),kind);
@@ -64,6 +65,22 @@ vec4 profile(vec4 a,vec4 b){
  float delta=inside*(-drop*(1.-wall)+lift*wall+uBake*.022*(1.-q*q)*lens)+(1.-inside)*lift*exp(-(abs(a.x)-width)/(.048+uBake*.08))*reach;
  return vec4(delta,inside,exp(-abs(abs(a.x)-width)/(.023+uBake*.025))*lens*reach,width);
 }
+// Rounded exposed bread and a separate lifted crust lip, above the crown.
+vec2 bakedParts(vec4 a,vec4 b){
+ float d=a.y,lens=a.z,len=a.w,kind=b.z;
+ float width=max(.00001,mix((.012+d*.07)*min(1.,len/.35),(.097+d*.30)*min(1.,len/1.65),kind)*lens);
+ float signedQ=a.x/width,q=abs(signedQ),scale=lens*mix(.22,1.,kind);
+ float dome=(.048+.105*d)*scale*pow(max(0.,1.-q*q),1.35);
+ float ear=(.030+.078*d)*scale;
+ float reach=1.-smoothstep(.035,.10,max(0.,abs(a.x)-width));
+ float rim=ear*(exp(-pow((signedQ-.94)/.36,2.))+.10*exp(-pow((signedQ+.98)/.32,2.)))*reach;
+ return vec2(dome,rim);
+}
+vec4 profile(vec4 a,vec4 b){
+ vec4 g=legacyProfile(a,b);if(uBake<=0.)return g;
+ vec2 baked=bakedParts(a,b);g.x=mix(g.x,baked.x+baked.y,smoothstep(0.,1.,uBake));return g;
+}
+float interiorWeight(vec4 a,vec4 g){return 1.-smoothstep(.78,1.02,abs(a.x)/max(g.w,.00001));}
 void readField(sampler2D fa,sampler2D fb,vec2 uv,out vec4 a,out vec4 b){
  vec2 size=vec2(textureSize(fa,0)),p=uv*size-.5,f=fract(p),base=(floor(p)+.5)/size,stepUV=1./size;
  vec4 b00=texture(fb,base),b10=texture(fb,base+vec2(stepUV.x,0)),b01=texture(fb,base+vec2(0,stepUV.y)),b11=texture(fb,base+stepUV);
@@ -73,9 +90,17 @@ void readField(sampler2D fa,sampler2D fb,vec2 uv,out vec4 a,out vec4 b){
 void incision(vec2 uv,out vec4 a,out vec4 b,out vec4 g){
  vec4 a0,b0,a1,b1;readField(uA,uB,uv,a0,b0);readField(uC,uD,uv,a1,b1);
  vec4 g0=profile(a0,b0),g1=profile(a1,b1);
- bool use1=(g1.y>g0.y)||(g1.y==g0.y&&g1.y>.5&&g1.x<g0.x)||(g1.y<.5&&g0.y<.5&&g1.x>g0.x);
+ if(uBake<=0.){
+  bool use1=(g1.y>g0.y)||(g1.y==g0.y&&g1.y>.5&&g1.x<g0.x)||(g1.y<.5&&g0.y<.5&&g1.x>g0.x);
+  a=use1?a1:a0;b=use1?b1:b0;g=use1?g1:g0;return;
+ }
+ float t=smoothstep(0.,1.,uBake),cover0=interiorWeight(a0,g0),cover1=interiorWeight(a1,g1);
+ g0.x-=t*bakedParts(a0,b0).y*cover1;g1.x-=t*bakedParts(a1,b1).y*cover0;
+ g0.z*=1.-t*cover1;g1.z*=1.-t*cover0;
+ bool use1=(g1.y>g0.y)||(g1.y==g0.y&&g1.x>g0.x);
  a=use1?a1:a0;b=use1?b1:b0;g=use1?g1:g0;
 }
+
 float crown(vec2 p){return .045+(.52+uBake*.13)*pow(max(0.,1.-dot(p,p)),.48);}
 vec3 surface(vec2 uv){vec2 p=uv*2.-1.;vec4 a,b,g;incision(uv,a,b,g);float marks=texture(uMarks,uv).g;
  return vec3(p.x*uShape.x*(1.+uBake*.085),crown(p)+g.x-.006*marks*(1.-uBake*.9),p.y*uShape.y*(1.+uBake*.09));}
@@ -90,6 +115,7 @@ const fragment=`#version 300 es
 ${geometry}
 uniform sampler2D uRaw;uniform sampler2D uCrust;uniform sampler2D uCrumb;uniform sampler2D uStencil;
 uniform float uSheet;uniform float uExposure;
+uniform vec3 uFinishTint;uniform vec4 uFinishParams;uniform vec2 uFinishOffset;
 in vec2 vUV;in vec3 vWorld;in vec3 vNormal;out vec4 outColor;
 vec3 scatter(vec2 uv,vec2 tile){float h=hash(tile),a=h*6.283;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));return texture(uCrumb,rot*uv+vec2(hash(tile+vec2(71,0)),hash(tile+vec2(0,93)))*5.).rgb;}
 vec3 crumbTexture(vec2 uv){vec2 t=floor(uv),f=smoothstep(0.,1.,fract(uv));return clamp((mix(mix(scatter(uv,t),scatter(uv,t+vec2(1,0)),f.x),mix(scatter(uv,t+vec2(0,1)),scatter(uv,t+1.),f.x),f.y)-.60)*1.22+.60,0.,1.);}
@@ -97,14 +123,20 @@ void main(){vec2 p=vUV*2.-1.;float radial=length(p);if(radial>.998)discard;vec4 
  float bakedWidth=mix((.012+a.y*.07)*min(1.,a.w/.35),(.097+a.y*.30)*min(1.,a.w/1.65),b.z)*a.z;
  float reach=1.-smoothstep(.035,.10,max(0.,abs(a.x)-bakedWidth));
  vec2 skinUV=vUV-b.xy*sign(a.x)*g.w*.25*exp(-max(0.,abs(a.x)-g.w)/.12)*(1.-g.y)*reach;
- vec3 raw=texture(uRaw,skinUV*1.04).rgb,crust=texture(uCrust,skinUV*1.04).rgb;
+ float angle=uFinishParams.w;mat2 materialRotation=mat2(cos(angle),-sin(angle),sin(angle),cos(angle));
+ vec2 crustUV=materialRotation*(skinUV-.5)*uFinishParams.z+.5+uFinishOffset;
+ vec3 raw=texture(uRaw,skinUV*1.04).rgb,crust=texture(uCrust,crustUV).rgb;
+ float mottling=(nnoise(crustUV*11.)-.5)*uFinishParams.y;
+ crust=clamp(crust*uFinishTint*(1.-uFinishParams.x+mottling),.02,1.);
  float flour=texture(uMarks,skinUV).r;float edge=smoothstep(.69,.98,radial);
  float lum=(raw.r+raw.g+raw.b)/3.;float powder=clamp(smoothstep(.42,.78,lum)*uBaseFlour/.72*(1.-edge*.65)*(1.-g.z*.44)+flour,0.,1.);
+ if(uBake>0.)powder=mix(powder,max(flour,powder*(.84+.26*nnoise(crustUV*16.))),uBake);
  vec3 rawSkin=mix(vec3(.80,.745,.635),raw,.35+uBaseFlour*.65);rawSkin=mix(rawSkin,vec3(.96,.941,.885)*(raw*.12+.88),flour*.95);
  vec3 color=mix(rawSkin,mix(crust,raw*vec3(1.,.99,.96),powder),uBake);
- if(g.y>.5){vec3 innerRaw=mix(vec3(.88,.81,.66),texture(uRaw,vUV).rgb,.25);vec3 crumb=crumbTexture(vUV*vec2(8.2,6.9)+.13);vec3 toasted=mix(texture(uCrust,vUV*4.3+.27).rgb,crumb,.76);color=mix(innerRaw,toasted,uBake);}
+ if(g.y>.5){vec3 innerRaw=mix(vec3(.88,.81,.66),texture(uRaw,vUV).rgb,.25);vec3 crumb=crumbTexture(vUV*vec2(8.2,6.9)+.13);vec3 toasted=mix(texture(uCrust,crustUV*4.3+.27).rgb,crumb,.76);toasted=clamp(toasted*mix(vec3(1.),uFinishTint,.45)*(1.07-uFinishParams.x*.25),0.,1.);color=mix(innerRaw,toasted,uBake);}
  vec3 normal=normalize(vNormal);if(normal.y<0.)normal=-normal;vec3 light=normalize(vec3(-.58,1.,-.34));float diffuse=max(0.,dot(normal,light));
  float occ=0.;if(g.y>.5){for(int i=1;i<=5;i++){float t=float(i)*.025;vec2 uv2=vUV+light.xz*t/(uShape*2.);occ+=.14*smoothstep(.004,.024,surface(uv2).y-vWorld.y-light.y*t);}}
+ float lipZone=exp(-pow((a.x/max(g.w,.00001)-.92)/.32,2.));occ*=mix(1.,.22+.78*lipZone,uBake);
  float lighting=.57+.47*diffuse*(1.-occ);color*=lighting*uExposure;
  vec4 stencil=texture(uStencil,vUV);float sheet=uSheet*stencil.g*(1.-stencil.r)*.72;
  color=mix(color,vec3(.93,.88,.73),sheet);if(uSheet>.01&&stencil.r>.1)color=mix(color,color*vec3(.85,.94,.90),.08);
@@ -118,7 +150,7 @@ export class LoafRenderer{
   const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true});if(!gl)throw Error('This console needs WebGL 2. Try a current browser with hardware acceleration enabled.');this.gl=gl;
   const shader=(type,source)=>{const sh=gl.createShader(type);gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh};
   const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));this.program=program;gl.useProgram(program);
-  this.locations={};for(const n of ['uSize','uScale','uRotation','uElevation','uPan','uShape','uBake','uBaseFlour','uSheet','uExposure'])this.locations[n]=gl.getUniformLocation(program,n);
+  this.locations={};for(const n of ['uSize','uScale','uRotation','uElevation','uPan','uShape','uBake','uBaseFlour','uSheet','uExposure','uFinishTint','uFinishParams','uFinishOffset'])this.locations[n]=gl.getUniformLocation(program,n);
   const n=384,uv=new Float32Array((n+1)**2*2),indices=new Uint32Array(n*n*6);let k=0;for(let y=0;y<=n;y++)for(let x=0;x<=n;x++){uv[k++]=x/n;uv[k++]=y/n}k=0;for(let y=0;y<n;y++)for(let x=0;x<n;x++){const a=y*(n+1)+x,b=a+1,c=a+n+1,d=c+1;indices.set([a,b,d,a,d,c],k);k+=6}
   const vao=gl.createVertexArray();gl.bindVertexArray(vao);const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,uv,gl.STATIC_DRAW);const at=gl.getAttribLocation(program,'aUV');gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);this.count=indices.length;this.vao=vao;
   this.textures=[];['uA','uB','uC','uD','uMarks','uRaw','uCrust','uCrumb','uStencil'].forEach((name,i)=>{const texture=gl.createTexture();this.textures.push(texture);gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,i<4?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,i<4?gl.NEAREST:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,i>=5&&i<=7?gl.MIRRORED_REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,i>=5&&i<=7?gl.MIRRORED_REPEAT:gl.CLAMP_TO_EDGE);gl.uniform1i(gl.getUniformLocation(program,name),i);if(i>=4)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));});
@@ -130,7 +162,7 @@ export class LoafRenderer{
  setFields({fields,size}){const gl=this.gl;for(let i=0;i<4;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,this.textures[i]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,size,size,0,gl.RGBA,gl.FLOAT,fields[i])}this.draw()}
  shape(){return this.design.shape==='oval'?[.80,1.26]:[1,1.08]}
  metrics(){const r=this.canvas.getBoundingClientRect();return{w:r.width,h:r.height,scale:Math.min(r.width/2.62,r.height/2.29)*this.view.zoom}}
- draw(){const gl=this.gl,r=this.metrics();if(!r.w||!r.h)return;const dpr=Math.min(devicePixelRatio||1,1.75),w=Math.round(r.w*dpr),h=Math.round(r.h*dpr);if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);gl.bindVertexArray(this.vao);const l=this.locations;gl.uniform2f(l.uSize,r.w,r.h);gl.uniform1f(l.uScale,r.scale);gl.uniform1f(l.uRotation,this.view.rotation);gl.uniform1f(l.uElevation,this.view.elevation);gl.uniform2f(l.uPan,this.view.panX,this.view.panY);gl.uniform2fv(l.uShape,this.shape());gl.uniform1f(l.uBake,this.bake);gl.uniform1f(l.uBaseFlour,this.design.baseFlour??.68);gl.uniform1f(l.uSheet,this.sheet);gl.uniform1f(l.uExposure,1);gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_INT,0)}
+ draw(){const gl=this.gl,r=this.metrics();if(!r.w||!r.h)return;const dpr=Math.min(devicePixelRatio||1,1.75),w=Math.round(r.w*dpr),h=Math.round(r.h*dpr);if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);gl.bindVertexArray(this.vao);const l=this.locations;gl.uniform2f(l.uSize,r.w,r.h);gl.uniform1f(l.uScale,r.scale);gl.uniform1f(l.uRotation,this.view.rotation);gl.uniform1f(l.uElevation,this.view.elevation);gl.uniform2f(l.uPan,this.view.panX,this.view.panY);gl.uniform2fv(l.uShape,this.shape());gl.uniform1f(l.uBake,this.bake);gl.uniform1f(l.uBaseFlour,this.design.baseFlour??.68);gl.uniform1f(l.uSheet,this.sheet);gl.uniform1f(l.uExposure,1);const finish=finishFor(this.design),seed=this.design.bakeSeed||0;gl.uniform3fv(l.uFinishTint,finish.tint);gl.uniform4f(l.uFinishParams,finish.toast,finish.mottle,finish.scale,((seed%997)/997)*Math.PI*2);gl.uniform2f(l.uFinishOffset,(seed%251)/251,((seed*31)%241)/241);gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_INT,0)}
  project(p){const {w,h,scale}=this.metrics(),v=this.view,[rx,rz]=this.shape(),grow=1+this.bake*.09,x=p.x*rx*grow,z=p.y*rz*grow,y=.045+(.52+this.bake*.13)*Math.pow(Math.max(0,1-p.x*p.x-p.y*p.y),.48),c=Math.cos(v.rotation),s=Math.sin(v.rotation);return{x:w*.5+v.panX+(x*c+z*s)*scale,y:h*.59+v.panY+((z*c-x*s)*Math.sin(v.elevation)-y*Math.cos(v.elevation))*scale}}
  unproject(p){const {w,h,scale}=this.metrics(),v=this.view,[rx,rz]=this.shape(),grow=1+this.bake*.09,xrot=(p.x-w*.5-v.panX)/scale,screenY=(p.y-h*.59-v.panY)/scale,c=Math.cos(v.rotation),s=Math.sin(v.rotation),se=Math.sin(v.elevation),ce=Math.cos(v.elevation);const pointAt=y=>{const zrot=(screenY+y*ce)/se;return{x:(xrot*c-zrot*s)/(rx*grow),y:(xrot*s+zrot*c)/(rz*grow)}};const f=y=>{const p=pointAt(y),rr=p.x*p.x+p.y*p.y;return rr>1?1:y-(.045+(.52+this.bake*.13)*Math.pow(1-rr,.48))};let top=.91;for(let y=.88;y>=0;y-=.025){if(f(y)<=0){let low=y,high=top;for(let i=0;i<16;i++){const mid=(low+high)/2;if(f(mid)>0)high=mid;else low=mid}return pointAt((low+high)/2)}top=y}return null}
 }

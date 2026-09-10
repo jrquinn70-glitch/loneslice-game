@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {JSDOM} from 'jsdom';
+import {LoafRenderer} from '../public/renderer.mjs';
 const require=createRequire(import.meta.url),native=require(require.resolve('@napi-rs/canvas',{paths:[process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES]}));
 const html=await fs.readFile('.build/LoneSlice_Game_Console.html','utf8');
 // Component/event tests with a stub GPU. Native GLSL is tested separately.
@@ -44,5 +45,15 @@ const external=$('knife-products').querySelector('a'),open=new w.MouseEvent('cli
 $('knife-products').querySelector('button').click();await new Promise(r=>setTimeout(r,150));assert.equal($('modal-title').textContent,'Make it yours');
 const button=text=>[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent===text);assert(button('Add text'));button('Add text').click();const wording=$('modal-body').querySelector('input[type=text]');wording.value='JOE Q';wording.dispatchEvent(new w.Event('change'));assert.match($('modal-body').querySelector('.engraving-layers').textContent,/JOE Q/);assert.match($('modal-body').textContent,/\+\$8\.00/);
 const logo=native.createCanvas(100,100);logo.getContext('2d').fillRect(10,10,80,80);const png=logo.toBuffer('image/png'),file=new w.File([png],'logo.png',{type:'image/png'});file.arrayBuffer=async()=>png.buffer.slice(png.byteOffset,png.byteOffset+png.byteLength);const upload=$('modal-body').querySelector('input[type=file]');Object.defineProperty(upload,'files',{value:[file],configurable:true});upload.dispatchEvent(new w.Event('change'));await new Promise(r=>setTimeout(r,150));assert.match($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);button('Remove artwork').click();assert.doesNotMatch($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);button('Undo').click();assert.match($('modal-body').querySelector('.engraving-layers').textContent,/PNG logo/);click('close-modal');
+// Exercise the actual pointer handlers: four diamond edges share endpoints,
+// close parallel incisions stay separate, and deliberate retracing adds depth.
+click('new-button');[...$('modal-body').querySelectorAll('button')].find(b=>b.textContent==='Fresh loaf').click();
+const projection=Object.create(LoafRenderer.prototype);projection.design={shape:'round'};projection.bake=0;projection.view={rotation:-.20,elevation:57*Math.PI/180,zoom:1,panX:0,panY:0};projection.metrics=()=>({w:800,h:700,scale:Math.min(800/2.62,700/2.29)});
+function drawSegment(a,b){const start=projection.project(a);pointer('pointerdown',44,start.x,start.y);for(let i=1;i<=8;i++){const t=i/8,p=projection.project({x:a.x*(1-t)+b.x*t,y:a.y*(1-t)+b.y*t});pointer('pointermove',44,p.x,p.y)}const end=projection.project(b);pointer('pointerup',44,end.x,end.y)}
+const corners=[{x:0,y:-.35},{x:.22,y:0},{x:0,y:.35},{x:-.22,y:0}];for(let i=0;i<4;i++)drawSegment(corners[i],corners[(i+1)%4]);
+drawSegment({x:-.4,y:-.60},{x:.4,y:-.60});drawSegment({x:-.4,y:-.588},{x:.4,y:-.588});
+await new Promise(r=>setTimeout(r,560));const closeCuts=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design;assert.equal(closeCuts.cuts.length,6);
+drawSegment(corners[0],corners[1]);await new Promise(r=>setTimeout(r,560));const deepened=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design;assert.equal(deepened.cuts.length,6);assert(deepened.cuts[0].points.some((p,i)=>p.d>closeCuts.cuts[0].points[i].d));
+$('pass-behavior').value='new';drawSegment(corners[0],corners[1]);await new Promise(r=>setTimeout(r,560));assert.equal(JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design.cuts.length,7);
 assert.deepEqual(errors,[]);dom.window.close();
 console.log('PASS: game component events plus online/offline switching, offline link blocking, two actual product images, text and PNG engraving, engraving removal/undo, and $8 display. GPU and service covered separately.');
