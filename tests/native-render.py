@@ -83,7 +83,7 @@ if 'uFinishTint' in program:
  sample['uBake'].value=1
  quad=ctx.vertex_array(sample,[(ctx.buffer(np.array([-1,-1,3,-1,-1,3],dtype='f4').tobytes()),'2f','position')])
  target=ctx.texture((1,1),4,dtype='f4');targetFbo=ctx.framebuffer([target]);targetFbo.use();ctx.disable(moderngl.DEPTH_TEST);quad.render(moderngl.TRIANGLES)
- displacement=np.frombuffer(target.read(),dtype='f4')[0];assert displacement>.10,displacement
+ displacement=np.frombuffer(target.read(),dtype='f4')[0];assert 0.<displacement<.02,displacement
  print('Ten distinct baked finishes; unchanged raw material across finishes; positive bloom center:',float(displacement))
 
 assert ctx.error=='GL_NO_ERROR',ctx.error

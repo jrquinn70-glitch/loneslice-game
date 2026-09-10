@@ -1,15 +1,11 @@
-# Procedural crumb review — September 10, 2026
+# Integrated torn bloom review
 
-The proof compares the preserved version-9 browned-bloom renderer with seeded procedural exposed crumb. Previous HTML proofs remain separate saved artifacts. This revision is saved without public deployment.
+Compares the preserved version-10 renderer with a shallow crown-following opening. The raw-cut path, controls, seed lifecycle, store and sharing behavior are unchanged.
 
-- Two jittered, asymmetric pore layers use a full uint32 per-bake seed. Larger pores concentrate centrally; smaller pores remain near crust walls. Soft internal shading and one-sided highlights suggest cavity depth without outlined rings.
-- Opening-direction tensors stretch the pores and blend at intersections. Centers stay anchored in loaf coordinates while turning the camera. Rare fine strands and sheltered-fold sheen complement the existing torn material boundary.
-- Every actual bake renews the crumb seed. Comparison, saving and sharing retain it. Older designs fall back to their bake seed. Seed matching is deterministic in the same renderer; cross-device floating-point shader differences can affect exact pixels.
-- Geometry and raw materials remain unchanged from version 9. Browning and ten crust finishes are retained. This is a procedural material approximation, not resolved internal dough geometry or calibrated baking physics.
-- Native GLSL tests cover seed repeatability and variation, raw independence, single/wheat/crossing openings, ten distinct finishes and positive bloom displacement. Component tests cover bake/rebake identity and saved-design stability; service tests cover full uint32 sharing round trips.
-- No browser UI, physical-device performance or concurrency audit was performed. Owner visual review remains the acceptance gate.
+- Baked local displacement is reduced to a shallow transition; the center profile sample is below .02 loaf units instead of above .10.
+- Baked occlusion under the former raised ear is removed. Raw occlusion remains.
+- Crust texture displacement transitions continuously across the boundary; rim flour removal no longer adds a baked outline.
+- Broader irregular material blending, subdued cream/gold/amber/mahogany colors, rough photographic grain and lower sheen replace the smooth orange surface.
+- Procedural pores and stable per-bake identity are retained. This remains an art-directed surface approximation, not volumetric crumb geometry.
 
-## Reproduce
-`node proofs/bloom/export.mjs OUTPUT_HTML OWNER_REFERENCE_PNG`
-
-The self-contained proof embeds the existing textures and owner reference. Bake another crumb changes only the procedural seed; turning, raw comparison and finish controls preserve it.
+Native production-shader validation covers single, wheat, crossings, raw dough, ten finishes and seed determinism. The saved comparison includes the owner reference. Public deployment is unchanged; visual acceptance remains for owner review. No browser/device performance test was performed.

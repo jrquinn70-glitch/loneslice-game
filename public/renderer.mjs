@@ -67,15 +67,15 @@ vec4 legacyProfile(vec4 a,vec4 b){
  float delta=inside*(-drop*(1.-wall)+lift*wall+uBake*.022*(1.-q*q)*lens)+(1.-inside)*lift*exp(-(abs(a.x)-width)/(.048+uBake*.08))*reach;
  return vec4(delta,inside,exp(-abs(abs(a.x)-width)/(.023+uBake*.025))*lens*reach,width);
 }
-// Rounded exposed bread and a separate lifted crust lip, above the crown.
+// Opened skin follows the crown; only a shallow torn crust edge rises above it.
 vec2 bakedParts(vec4 a,vec4 b){
  float d=a.y,lens=a.z,len=a.w,kind=b.z;
  float width=max(.00001,mix((.012+d*.07)*min(1.,len/.35),(.097+d*.30)*min(1.,len/1.65),kind)*lens);
  float signedQ=a.x/width,q=abs(signedQ),scale=lens*mix(.22,1.,kind);
- float dome=(.048+.105*d)*scale*pow(max(0.,1.-q*q),1.35);
- float ear=(.030+.078*d)*scale;
+ float dome=(.003+.008*d)*scale*pow(max(0.,1.-q*q),2.);
+ float ear=(.002+.006*d)*scale;
  float reach=1.-smoothstep(.035,.10,max(0.,abs(a.x)-width));
- float rim=ear*(exp(-pow((signedQ-.94)/.36,2.))+.10*exp(-pow((signedQ+.98)/.32,2.)))*reach;
+ float rim=ear*(exp(-pow((signedQ-.94)/.58,2.))+.10*exp(-pow((signedQ+.98)/.32,2.)))*reach;
  return vec2(dome,rim);
 }
 vec4 profile(vec4 a,vec4 b){
@@ -131,18 +131,18 @@ vec3 heatBrowning(vec3 photographic,vec4 a,vec4 b,vec4 g,out float coverage){
  float torn=.08*(nnoise(vUV*65.+seed)-.5)+.035*(nnoise(vUV*170.+seed)-.5);
  float tilt=(variation-.5)*.18*sin(along*13.+variation*6.283);
  float x=q+torn+tilt;
- float shelter=exp(-pow((x-.48)/.27,2.));
+ float shelter=smoothstep(-.65,.75,x)*(1.-smoothstep(.87,1.35,x));
  float visibleLip=smoothstep(.02,.18,g.z);
  float exposed=smoothstep(.58,1.04,x)*(1.-smoothstep(1.14,1.48,x))*visibleLip;
  float early=.13*(1.-smoothstep(-.85,0.,x));
- float heat=clamp(.42+early-.32*shelter+exposed*mix(.48,.63,variation)+uFinishParams.x*.18,0.,1.);
- vec3 pale=vec3(.97,.89,.72),gold=vec3(.87,.64,.33),amber=vec3(.64,.34,.14),mahogany=vec3(.34,.14,.065);
+ float heat=clamp(.64-.43*shelter+exposed*mix(.25,.36,variation)+uFinishParams.x*.18+(nnoise(vUV*32.+seed)-.5)*.12,0.,1.);
+ vec3 pale=vec3(.92,.84,.68),gold=vec3(.77,.59,.37),amber=vec3(.55,.33,.18),mahogany=vec3(.30,.16,.085);
  vec3 tone=mix(pale,gold,smoothstep(.14,.43,heat));
  tone=mix(tone,amber,smoothstep(.43,.69,heat));
  tone=mix(tone,mahogany,smoothstep(.69,.98,heat));
  float grain=dot(photographic,vec3(.299,.587,.114));
  tone*=clamp(.68+grain*.50,.77,1.14)*mix(vec3(1.),uFinishTint,.35);
- float opening=1.-smoothstep(.94,1.07,abs(q)+torn);
+ float opening=1.-smoothstep(.73,1.18,abs(q)+torn*2.8);
  float lip=smoothstep(.72,.94,q)*(1.-smoothstep(1.17,1.49,q+torn))*visibleLip;
  coverage=max(opening,lip)*smoothstep(.015,.14,a.z);
  return clamp(tone,0.,1.);
@@ -163,14 +163,15 @@ ${CRUMB_MATERIAL}
 void main(){float crumbPixel=max(length(dFdx(vUV*2.-1.)),length(dFdy(vUV*2.-1.)));vec2 p=vUV*2.-1.;float radial=length(p);if(radial>.998)discard;vec4 a,b,g;incision(vUV,a,b,g);
  float bakedWidth=mix((.012+a.y*.07)*min(1.,a.w/.35),(.097+a.y*.30)*min(1.,a.w/1.65),b.z)*a.z;
  float reach=1.-smoothstep(.035,.10,max(0.,abs(a.x)-bakedWidth));
- vec2 skinUV=vUV-b.xy*sign(a.x)*g.w*.25*exp(-max(0.,abs(a.x)-g.w)/.12)*(1.-g.y)*reach;
+ vec2 skinUV=vUV-b.xy*sign(a.x)*g.w*.25*exp(-max(0.,abs(a.x)-g.w)/.12)*mix(1.-g.y,smoothstep(.65,1.35,abs(a.x)/max(g.w,.00001)),uBake)*reach;
+ skinUV=mix(skinUV,vUV,uBake);
  float angle=uFinishParams.w;mat2 materialRotation=mat2(cos(angle),-sin(angle),sin(angle),cos(angle));
  vec2 crustUV=materialRotation*(skinUV-.5)*uFinishParams.z+.5+uFinishOffset;
  vec3 raw=texture(uRaw,skinUV*1.04).rgb,crust=texture(uCrust,crustUV).rgb;
  float mottling=(nnoise(crustUV*11.)-.5)*uFinishParams.y;
  crust=clamp(crust*uFinishTint*(1.-uFinishParams.x+mottling),.02,1.);
  float flour=texture(uMarks,skinUV).r;float edge=smoothstep(.69,.98,radial);
- float lum=(raw.r+raw.g+raw.b)/3.;float powder=clamp(smoothstep(.42,.78,lum)*uBaseFlour/.72*(1.-edge*.65)*(1.-g.z*.44)+flour,0.,1.);
+ float lum=(raw.r+raw.g+raw.b)/3.;float powder=clamp(smoothstep(.42,.78,lum)*uBaseFlour/.72*(1.-edge*.65)*(1.-g.z*.44*(1.-uBake))+flour,0.,1.);
  if(uBake>0.)powder=mix(powder,max(flour,powder*(.84+.26*nnoise(crustUV*16.))),uBake);
  vec3 rawSkin=mix(vec3(.80,.745,.635),raw,.35+uBaseFlour*.65);rawSkin=mix(rawSkin,vec3(.96,.941,.885)*(raw*.12+.88),flour*.95);
  vec3 color=mix(rawSkin,mix(crust,raw*vec3(1.,.99,.96),powder),uBake);
@@ -181,11 +182,11 @@ void main(){float crumbPixel=max(length(dFdx(vUV*2.-1.)),length(dFdy(vUV*2.-1.))
   vec3 toasted=mix(texture(uCrust,crustUV*4.3+.27).rgb,crumb,.76);
   toasted=clamp(toasted*mix(vec3(1.),uFinishTint,.45)*(1.07-uFinishParams.x*.25),0.,1.);
   if(g.y>.5)color=mix(innerRaw,toasted,uBake);
-  if(uBake>0.){vec4 detail=vec4(0.);if(abs(a.x)<g.w*1.06){detail=crumbStructure(a,b,g,crumbPixel);toasted=mix(toasted,vec3(.82+detail.w*.16),uBake);}float coverage;vec3 browned=heatBrowning(toasted,a,b,g,coverage);browned=mergedBrowning(toasted,browned);browned*=1.-detail.x*smoothstep(.08,.65,uBake);browned+=detail.y*vec3(1.,.96,.86)+detail.z*vec3(.085,.07,.045);vec3 softColor=mix(skinColor,mix(innerRaw,browned,uBake),coverage);color=mix(color,softColor,smoothstep(.32,1.,uBake));}
+  if(uBake>0.){vec4 detail=vec4(0.);if(abs(a.x)<g.w*1.06){detail=crumbStructure(a,b,g,crumbPixel);toasted=mix(toasted,clamp(toasted*.65+vec3(.24+detail.w*.22),.12,1.),uBake);}float coverage;vec3 browned=heatBrowning(toasted,a,b,g,coverage);browned=mergedBrowning(toasted,browned);browned*=1.-detail.x*smoothstep(.08,.65,uBake);browned+=detail.y*vec3(1.,.96,.86)+detail.z*vec3(.085,.07,.045);vec3 softColor=mix(skinColor,mix(innerRaw,browned,uBake),coverage);color=mix(color,softColor,smoothstep(.32,1.,uBake));}
  }
  vec3 normal=normalize(vNormal);if(normal.y<0.)normal=-normal;vec3 light=normalize(vec3(-.58,1.,-.34));float diffuse=max(0.,dot(normal,light));
  float occ=0.;if(g.y>.5){for(int i=1;i<=5;i++){float t=float(i)*.025;vec2 uv2=vUV+light.xz*t/(uShape*2.);occ+=.14*smoothstep(.004,.024,surface(uv2).y-vWorld.y-light.y*t);}}
- float lipZone=exp(-pow((a.x/max(g.w,.00001)-.92)/.32,2.));occ*=mix(1.,.22+.78*lipZone,uBake);
+ float lipZone=exp(-pow((a.x/max(g.w,.00001)-.92)/.32,2.));occ*=1.-uBake;
  float lighting=.57+.47*diffuse*(1.-occ);color*=lighting*uExposure;
  vec4 stencil=texture(uStencil,vUV);float sheet=uSheet*stencil.g*(1.-stencil.r)*.72;
  color=mix(color,vec3(.93,.88,.73),sheet);if(uSheet>.01&&stencil.r>.1)color=mix(color,color*vec3(.85,.94,.90),.08);
