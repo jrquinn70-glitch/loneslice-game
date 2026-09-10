@@ -119,6 +119,43 @@ uniform vec3 uFinishTint;uniform vec4 uFinishParams;uniform vec2 uFinishOffset;
 in vec2 vUV;in vec3 vWorld;in vec3 vNormal;out vec4 outColor;
 vec3 scatter(vec2 uv,vec2 tile){float h=hash(tile),a=h*6.283;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));return texture(uCrumb,rot*uv+vec2(hash(tile+vec2(71,0)),hash(tile+vec2(0,93)))*5.).rgb;}
 vec3 crumbTexture(vec2 uv){vec2 t=floor(uv),f=smoothstep(0.,1.,fract(uv));return clamp((mix(mix(scatter(uv,t),scatter(uv,t+vec2(1,0)),f.x),mix(scatter(uv,t+vec2(0,1)),scatter(uv,t+1.),f.x),f.y)-.60)*1.22+.60,0.,1.);}
+// Exposure history: caramelized exposed lip, gold transition, sheltered fold.
+// Signed distance keeps this asymmetric; no dark ring is painted around a cut.
+vec3 heatBrowning(vec3 photographic,vec4 a,vec4 b,vec4 g,out float coverage){
+ float q=a.x/max(g.w,.00001);
+ vec2 seed=vec2(b.w,b.w*1.71)+uFinishOffset*17.;float variation=hash(seed);
+ float along=dot(vUV-.5,vec2(-b.y,b.x));
+ float torn=.08*(nnoise(vUV*65.+seed)-.5)+.035*(nnoise(vUV*170.+seed)-.5);
+ float tilt=(variation-.5)*.18*sin(along*13.+variation*6.283);
+ float x=q+torn+tilt;
+ float shelter=exp(-pow((x-.48)/.27,2.));
+ float visibleLip=smoothstep(.02,.18,g.z);
+ float exposed=smoothstep(.58,1.04,x)*(1.-smoothstep(1.14,1.48,x))*visibleLip;
+ float early=.13*(1.-smoothstep(-.85,0.,x));
+ float heat=clamp(.42+early-.32*shelter+exposed*mix(.48,.63,variation)+uFinishParams.x*.18,0.,1.);
+ vec3 pale=vec3(.97,.89,.72),gold=vec3(.87,.64,.33),amber=vec3(.64,.34,.14),mahogany=vec3(.34,.14,.065);
+ vec3 tone=mix(pale,gold,smoothstep(.14,.43,heat));
+ tone=mix(tone,amber,smoothstep(.43,.69,heat));
+ tone=mix(tone,mahogany,smoothstep(.69,.98,heat));
+ float grain=dot(photographic,vec3(.299,.587,.114));
+ tone*=clamp(.68+grain*.50,.77,1.14)*mix(vec3(1.),uFinishTint,.35);
+ float opening=1.-smoothstep(.94,1.07,abs(q)+torn);
+ float lip=smoothstep(.72,.94,q)*(1.-smoothstep(1.17,1.49,q+torn))*visibleLip;
+ coverage=max(opening,lip)*smoothstep(.015,.14,a.z);
+ return clamp(tone,0.,1.);
+}
+// Merge exposure colors continuously where two openings share exposed bread.
+vec3 mergedBrowning(vec3 photographic,vec3 chosen){
+ vec4 a0,b0,a1,b1;readField(uA,uB,vUV,a0,b0);readField(uC,uD,vUV,a1,b1);
+ if(a0.z<.001||a1.z<.001)return chosen;
+ vec4 f0=profile(a0,b0),f1=profile(a1,b1);
+ float p0=1.-smoothstep(.08,1.06,abs(a0.x)/max(f0.w,.00001));
+ float p1=1.-smoothstep(.08,1.06,abs(a1.x)/max(f1.w,.00001));
+ float overlap=smoothstep(0.,.32,min(p0,p1));if(overlap<=0.)return chosen;
+ f0.z*=1.-interiorWeight(a1,f1);f1.z*=1.-interiorWeight(a0,f0);
+ float ignored;vec3 c0=heatBrowning(photographic,a0,b0,f0,ignored),c1=heatBrowning(photographic,a1,b1,f1,ignored);
+ return mix(chosen,mix(c0,c1,p1/max(.00001,p0+p1)),overlap);
+}
 void main(){vec2 p=vUV*2.-1.;float radial=length(p);if(radial>.998)discard;vec4 a,b,g;incision(vUV,a,b,g);
  float bakedWidth=mix((.012+a.y*.07)*min(1.,a.w/.35),(.097+a.y*.30)*min(1.,a.w/1.65),b.z)*a.z;
  float reach=1.-smoothstep(.035,.10,max(0.,abs(a.x)-bakedWidth));
@@ -133,7 +170,15 @@ void main(){vec2 p=vUV*2.-1.;float radial=length(p);if(radial>.998)discard;vec4 
  if(uBake>0.)powder=mix(powder,max(flour,powder*(.84+.26*nnoise(crustUV*16.))),uBake);
  vec3 rawSkin=mix(vec3(.80,.745,.635),raw,.35+uBaseFlour*.65);rawSkin=mix(rawSkin,vec3(.96,.941,.885)*(raw*.12+.88),flour*.95);
  vec3 color=mix(rawSkin,mix(crust,raw*vec3(1.,.99,.96),powder),uBake);
- if(g.y>.5){vec3 innerRaw=mix(vec3(.88,.81,.66),texture(uRaw,vUV).rgb,.25);vec3 crumb=crumbTexture(vUV*vec2(8.2,6.9)+.13);vec3 toasted=mix(texture(uCrust,crustUV*4.3+.27).rgb,crumb,.76);toasted=clamp(toasted*mix(vec3(1.),uFinishTint,.45)*(1.07-uFinishParams.x*.25),0.,1.);color=mix(innerRaw,toasted,uBake);}
+ vec3 skinColor=color;
+ if(g.y>.5||(uBake>0.&&a.z>.001&&abs(a.x)<g.w*1.55)){
+  vec3 innerRaw=mix(vec3(.88,.81,.66),texture(uRaw,vUV).rgb,.25);
+  vec3 crumb=crumbTexture(vUV*vec2(8.2,6.9)+.13);
+  vec3 toasted=mix(texture(uCrust,crustUV*4.3+.27).rgb,crumb,.76);
+  toasted=clamp(toasted*mix(vec3(1.),uFinishTint,.45)*(1.07-uFinishParams.x*.25),0.,1.);
+  if(g.y>.5)color=mix(innerRaw,toasted,uBake);
+  if(uBake>0.){float coverage;vec3 browned=heatBrowning(toasted,a,b,g,coverage);browned=mergedBrowning(toasted,browned);vec3 softColor=mix(skinColor,mix(innerRaw,browned,uBake),coverage);color=mix(color,softColor,smoothstep(.32,1.,uBake));}
+ }
  vec3 normal=normalize(vNormal);if(normal.y<0.)normal=-normal;vec3 light=normalize(vec3(-.58,1.,-.34));float diffuse=max(0.,dot(normal,light));
  float occ=0.;if(g.y>.5){for(int i=1;i<=5;i++){float t=float(i)*.025;vec2 uv2=vUV+light.xz*t/(uShape*2.);occ+=.14*smoothstep(.004,.024,surface(uv2).y-vWorld.y-light.y*t);}}
  float lipZone=exp(-pow((a.x/max(g.w,.00001)-.92)/.32,2.));occ*=mix(1.,.22+.78*lipZone,uBake);

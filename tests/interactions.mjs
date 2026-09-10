@@ -16,7 +16,8 @@ w.HTMLCanvasElement.prototype.toBlob=function(fn,type='image/png'){fn(new w.Blob
 w.HTMLCanvasElement.prototype.getBoundingClientRect=()=>({x:0,y:0,left:0,top:0,width:800,height:700,right:800,bottom:700});
 w.HTMLCanvasElement.prototype.setPointerCapture=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
-w.URL.createObjectURL=()=> 'blob:console-test';w.URL.revokeObjectURL=()=>{};
+let exportedBlob;w.URL.createObjectURL=blob=>{exportedBlob=blob;return 'blob:console-test'};w.URL.revokeObjectURL=()=>{};
+w.document.addEventListener('click',e=>{if(e.target.closest?.('a[download]'))e.preventDefault()});
 w.Image=native.Image;
 w.Worker=class{postMessage(data){queueMicrotask(()=>this.onmessage?.({data:{id:data.id,size:1,fields:Array.from({length:4},()=>new Float32Array(4))}}))}};
 w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:true});
@@ -55,5 +56,14 @@ drawSegment({x:-.4,y:-.60},{x:.4,y:-.60});drawSegment({x:-.4,y:-.588},{x:.4,y:-.
 await new Promise(r=>setTimeout(r,560));const closeCuts=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design;assert.equal(closeCuts.cuts.length,6);
 drawSegment(corners[0],corners[1]);await new Promise(r=>setTimeout(r,560));const deepened=JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design;assert.equal(deepened.cuts.length,6);assert(deepened.cuts[0].points.some((p,i)=>p.d>closeCuts.cuts[0].points[i].d));
 $('pass-behavior').value='new';drawSegment(corners[0],corners[1]);await new Promise(r=>setTimeout(r,560));assert.equal(JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design.cuts.length,7);
+// Actual bake action changes crumb identity; comparison and saving preserve it.
+const draftDesign=()=>JSON.parse(w.sessionStorage.getItem('loneslice-console-draft')).design;
+click('bake-button');await new Promise(r=>setTimeout(r,560));const bakedSeed=draftDesign().crumbSeed;assert(Number.isInteger(bakedSeed));
+click('compare-button');click('compare-button');click('save-design-button');await tick();
+$('modal-body').querySelector('input').value='Crumb identity';$('modal-body').querySelector('button').click();
+const exported=await new Promise((resolve,reject)=>{const reader=new w.FileReader();reader.onload=()=>resolve(JSON.parse(reader.result));reader.onerror=reject;reader.readAsText(exportedBlob)});
+assert.equal(exported.design.crumbSeed,bakedSeed);
+await new Promise(r=>setTimeout(r,560));assert.equal(draftDesign().crumbSeed,bakedSeed);
+click('return-button');click('bake-button');await new Promise(r=>setTimeout(r,560));assert.notEqual(draftDesign().crumbSeed,bakedSeed);
 assert.deepEqual(errors,[]);dom.window.close();
 console.log('PASS: game component events plus online/offline switching, offline link blocking, two actual product images, text and PNG engraving, engraving removal/undo, and $8 display. GPU and service covered separately.');

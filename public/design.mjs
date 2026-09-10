@@ -11,6 +11,7 @@ export function sanitizeDesign(value){
  const v=blankDesign();v.shape=value.shape==='oval'?'oval':'round';v.baseFlour=clamp(Number(value.baseFlour)||0);
  if(Number.isInteger(value.bakeStyle)&&value.bakeStyle>=0&&value.bakeStyle<10)v.bakeStyle=value.bakeStyle;
  if(Number.isInteger(value.bakeSeed)&&value.bakeSeed>=0&&value.bakeSeed<=65535)v.bakeSeed=value.bakeSeed;
+ if(Number.isInteger(value.crumbSeed)&&value.crumbSeed>=0&&value.crumbSeed<=4294967295)v.crumbSeed=value.crumbSeed;
  let count=0;const paths=(input,max=180)=>{if(!Array.isArray(input)||input.length>max)throw Error('This design has too many paths.');return input.map(p=>{if(!Array.isArray(p.points)||p.points.length<2||p.points.length>500)throw Error('A path is invalid.');count+=p.points.length;if(count>9000)throw Error('This design is too complex.');return{kind:['expansion','decorative','stencil'].includes(p.kind)?p.kind:'decorative',width:clamp(Number(p.width)||.06,.015,.18),points:p.points.map(q=>{if(!Number.isFinite(q.x)||!Number.isFinite(q.y)||Math.abs(q.x)>1.2||Math.abs(q.y)>1.2)throw Error('A point is outside the design surface.');return{x:q.x,y:q.y,d:clamp(Number(q.d)||.3,.05,.98)}})}})};
  v.cuts=paths(value.cuts||[]);v.templatePaths=paths(value.templatePaths||[]);v.strings=paths(value.strings||[],40);
  if(!Array.isArray(value.dust)||value.dust.length>30)throw Error('Too many flour layers.');

@@ -34,6 +34,7 @@ size=(1000,900)
 for name,value in {'uSize':size,'uScale':360,'uRotation':-.2,'uElevation':math.radians(57),'uPan':(0,0),'uShape':(1,1.08),'uBaseFlour':.68,'uSheet':0,'uExposure':1}.items():program[name].value=value
 if 'uFinishTint' in program:
  program['uFinishTint'].value=(1.06,.99,.89);program['uFinishParams'].value=(.03,.09,1.04,0);program['uFinishOffset'].value=(0,0)
+if 'uCrumbSeed' in program:program['uCrumbSeed'].value=(19831,44971)
 fbo=ctx.simple_framebuffer(size,components=4);fbo.use();ctx.enable(moderngl.DEPTH_TEST)
 for pattern,bake in [('single',0),('single',1),('twin-wheat',1),('cross',1),('stencil',0),('stencil',1)]:
  if pattern=='stencil':
@@ -64,6 +65,18 @@ if 'uFinishTint' in program:
  program['uBake'].value=0;fbo.clear(.90,.88,.84,1,depth=1);vao.render(moderngl.TRIANGLES)
  raw=Image.frombytes('RGBA',size,fbo.read(components=4)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
  assert raw.tobytes()==Image.open(output/'single-0.png').tobytes(),'Finish must not change raw dough'
+ if 'uCrumbSeed' in program:
+  def seeded_frame(seed,bake):
+   program['uCrumbSeed'].value=seed;program['uBake'].value=bake
+   fbo.clear(.90,.88,.84,1,depth=1);vao.render(moderngl.TRIANGLES)
+   return fbo.read(components=4)
+  first=seeded_frame((19831,44971),1)
+  assert first==seeded_frame((19831,44971),1),'Same seed must reproduce exact image'
+  alternate=seeded_frame((45678,12001),1)
+  assert first!=alternate,'New seed must change crumb'
+  assert seeded_frame((19831,44971),0)==seeded_frame((45678,12001),0),'Crumb seed cannot change raw dough'
+  Image.frombytes('RGBA',size,alternate).transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(output/'alternate-crumb.png')
+  print('Same-seed determinism, new-seed variation, and raw-seed independence passed')
  # Evaluate the actual GLSL profile, rather than a reimplementation of its formula.
  geometry=(stage/'vertex.glsl').read_text().split('in vec2 aUV;')[0]
  sample=ctx.program(vertex_shader='#version 300 es\nin vec2 position;void main(){gl_Position=vec4(position,0,1);}',fragment_shader=geometry+'\nout vec4 sampleColor;void main(){sampleColor=profile(vec4(0.,.65,1.,1.7),vec4(1,0,1,0));}')
