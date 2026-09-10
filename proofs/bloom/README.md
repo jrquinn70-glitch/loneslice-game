@@ -1,6 +1,13 @@
-# Rounded bloom review — September 10, 2026
+# Rounded bloom and browning review — September 10, 2026
 
-This proof compares the preserved version-7 renderer with the revised production renderer, using the owner supplied `0.png` reference (local upload `01-0.png`). Public deployment remains version 7 until separately requested.
+The current proof compares the preserved version-8 rounded-bloom renderer with the exposure-browning revision, using the owner supplied `0.png` reference (local upload `01-0.png`). The earlier rounded-bloom HTML remains a separate saved artifact. Public deployment remains version 7 until separately requested.
+
+## Exposure-browning revision
+- Baked material transitions through cream, gold, amber, and mahogany according to signed position beneath or above the raised ear. The darkening is asymmetric, never a closed perimeter stroke.
+- Two scales of surface noise soften and vary the torn material boundary. Cut identity plus the saved loaf seed produces repeatable per-cut tilt and exposure differences, independent of camera or animation frame.
+- Merged openings suppress internal lip browning and blend their exposure colors continuously.
+- The vertex shader is byte-for-byte identical to version 8; raw single-cut and stencil renders are also byte-for-byte unchanged. The same native rendering checks cover crossings and all ten finishes.
+- This is a visual exposure approximation, not a heat-transfer simulation. No browser/device performance audit was performed for this material-only revision.
 
 ## Implemented
 - Raw profile and raw shading are preserved. Native rendered single-cut and stencil raw frames match version 7 byte-for-byte.
