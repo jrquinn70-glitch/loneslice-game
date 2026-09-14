@@ -22,6 +22,10 @@ const seed=2947239287,withCrumb=sanitizeDesign({...blankDesign(),crumbSeed:seed}
 assert.equal(withCrumb.crumbSeed,seed);assert.deepEqual(crumbSeedParts(withCrumb),[seed&65535,seed>>>16]);
 assert.equal(sanitizeDesign({...blankDesign(),crumbSeed:-1}).crumbSeed,undefined);
 assert.equal(sanitizeDesign({...blankDesign(),crumbSeed:4294967296}).crumbSeed,undefined);
+assert.equal(sanitizeDesign({...blankDesign(),bloomSeed:seed}).bloomSeed,seed);
+assert.equal(sanitizeDesign({...blankDesign(),bloomSeed:-1}).bloomSeed,undefined);
+assert.equal(sanitizeDesign({...blankDesign(),bloomSeed:4294967296}).bloomSeed,undefined);
+assert.equal(sanitizeDesign(blankDesign()).bloomSeed,undefined);
 assert.deepEqual(crumbSeedParts({bakeSeed:1234}),[1234,0]);
 assert.notEqual(nextCrumbSeed(seed,{getRandomValues:a=>{a[0]=seed;return a}}),seed);
 console.log('PASS: full uint32 crumb seed validation, legacy fallback, exact GPU parts, and immediate collision handling.');

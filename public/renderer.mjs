@@ -190,7 +190,17 @@ void main(){float crumbPixel=max(length(dFdx(vUV*2.-1.)),length(dFdy(vUV*2.-1.))
  float lighting=.57+.47*diffuse*(1.-occ);color*=lighting*uExposure;
  vec4 stencil=texture(uStencil,vUV);float sheet=uSheet*stencil.g*(1.-stencil.r)*.72;
  color=mix(color,vec3(.93,.88,.73),sheet);if(uSheet>.01&&stencil.r>.1)color=mix(color,color*vec3(.85,.94,.90),.08);
- outColor=vec4(color,1.);
+ // Color output disabled ONLY once baking has actually started (uBake>0.) -
+ // raw dough still needs this shader's own color, since crust_* (bloom-
+ // reveal.mjs's #crust-bg layer) and the rest of the bloom compositing don't
+ // draw at all until baking/baked (see drawBloom()'s own gate in app.mjs),
+ // so an unconditional disable left raw dough with nothing rendering it at
+ // all. uBake is the same JS-tracked bake progress (this.bake, set via
+ // gl.uniform1f(l.uBake,this.bake) in draw()) that project()/unproject()
+ // already use for geometry - not a new uniform, just branching on the one
+ // that already exists. Once baked (uBake>0.), the crust photo layer is the
+ // loaf's real visible skin, so this shader outputs nothing.
+ outColor=uBake>0. ? vec4(0.,0.,0.,0.) : vec4(color,1.);
 }
 `;
 

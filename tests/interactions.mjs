@@ -18,7 +18,7 @@ w.HTMLCanvasElement.prototype.setPointerCapture=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
 let exportedBlob;w.URL.createObjectURL=blob=>{exportedBlob=blob;return 'blob:console-test'};w.URL.revokeObjectURL=()=>{};
 w.document.addEventListener('click',e=>{if(e.target.closest?.('a[download]'))e.preventDefault()});
-w.Image=native.Image;
+w.Image=native.Image;w.Path2D=native.Path2D;
 w.Worker=class{postMessage(data){queueMicrotask(()=>this.onmessage?.({data:{id:data.id,size:1,fields:Array.from({length:4},()=>new Float32Array(4))}}))}};
 w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:true});
 w.requestAnimationFrame=fn=>w.setTimeout(()=>fn(w.performance.now()+1000),0);
