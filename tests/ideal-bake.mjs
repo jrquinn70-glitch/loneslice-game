@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {buildCutFields,LoafRenderer} from '../public/renderer.mjs';
+import {bakeStages,loafGrowth,lockBakeAppearance,presetDepth} from '../public/ideal-bake.mjs';
+import {patternSvg,patternPaths} from '../public/pattern-sheet.mjs';
+const pt=(x,y,d=.49)=>({x,y,d}), A={kind:'expansion',points:[pt(-.32,-.72),pt(-.12,-.39),pt(.05,-.04),pt(.10,.31),pt(.04,.72)]}, B={kind:'expansion',points:[pt(.38,-.71),pt(.32,-.38),pt(.21,-.04),pt(.13,.30),pt(-.24,.72)]};
+const detail={kind:'decorative',points:[pt(-.53,-.10),pt(-.49,-.04),pt(-.41,.02),pt(-.24,.15)]};
+assert.equal(presetDepth('expansion'),.49);assert.equal(presetDepth('decorative'),.21);
+const fields=(paths)=>buildCutFields(paths,448);
+const fA=fields([A]);const slow={...A,points:A.points.map(p=>({...p,d:.94}))};
+assert.deepEqual(fields([slow]).fields,fA.fields,'saved speed/depth data must not change a preset tool');
+assert(bakeStages(.66).rise===1&&bakeStages(.66).bloom===1&&bakeStages(.66).brown<1);
+assert.deepEqual(loafGrowth(.67),loafGrowth(1));assert(loafGrowth(1).height>loafGrowth(0).height);
+const saved=lockBakeAppearance({});assert.deepEqual(lockBakeAppearance(JSON.parse(JSON.stringify(saved))),saved);
+assert.equal(lockBakeAppearance({crumbSeed:123}).crumbSeed,123);
+assert.equal(patternPaths({cuts:[A]},'bench',{paths:[B]})[0],A);
+assert.match(patternSvg('oval',[A,detail]),/Oval loaf.*stroke-dasharray/s);
+const r=Object.create(LoafRenderer.prototype);r.design={shape:'oval'};r.bake=0;r.metrics=()=>({w:600,h:540,scale:200});r.view={rotation:.8,elevation:1.04,panX:7,panY:-12};
+for(const p of A.points){const q=r.unproject(r.project(p));assert(Math.hypot(p.x-q.x,p.y-q.y)<1e-5);}
+assert.notDeepEqual(fields([B]).fields,fA.fields, 'different routes have different cut fields');
+console.log('PASS: fixed tools, repeatable bakes, true pattern, and rotated coordinates.');

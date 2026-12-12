@@ -35,7 +35,7 @@ vec4 poreLayer(vec2 p,mat2 metric,float frequency,float sizeFactor){
 // x cavity shade, y moist highlight, z sparse web, w fine surface grain.
 vec4 crumbStructure(vec4 a,vec4 b,vec4 g,float pixel){
  mat2 tensor;float center;crumbOrientation(a,b,g,tensor,center);
- mat2 metric=mat2(1.)-tensor*(.68*uBake);
+ mat2 metric=mat2(1.)-tensor*(.68*uBloom);
  vec2 seed=uCrumbSeed*.019,p=vUV*2.-1.;
  p+=vec2(nnoise(p*13.+seed),nnoise(p*13.+seed+53.))*.009;
  vec4 big=poreLayer(p,metric,18.,mix(.38,1.12,center));
@@ -48,7 +48,7 @@ vec4 crumbStructure(vec4 a,vec4 b,vec4 g,float pixel){
  float cavity=max(largeHole*(.36+.13*wallLight),smallHole*.065)*interior;
  float rim=exp(-pow((big.x-.84)/(.19+aa*.2),2.));
  float shelter=exp(-pow((a.x/max(g.w,.00001)-.48)/.27,2.));
- float moist=(.5*(1.-uBake)+shelter*.65)*interior;
+ float moist=(.5*(1.-uBloom)+shelter*.65)*interior;
  vec3 light=normalize(vec3(-.58,1.,-.34));
  vec3 eye=vec3(-sin(uRotation)*cos(uElevation),sin(uElevation),cos(uRotation)*cos(uElevation));
  vec3 micro=normalize(normalize(vNormal)+vec3(-big.y*.22,0.,-big.z*.22));
