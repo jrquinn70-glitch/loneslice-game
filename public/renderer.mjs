@@ -1,41 +1,61 @@
 import {clamp,nearestPoint} from './design.mjs';
 import {finishFor} from './bake-finishes.mjs';
 import {crumbSeedParts} from './crumb-seed.mjs';
-import {bakeStages,loafGrowth,presetDepth} from './ideal-bake.mjs';
+import {bakeStages,loafGrowth,presetDepth,loafAxes,bloomHalfWidth,tipEnvelope,BAKE_PROFILE} from './ideal-bake.mjs';
 import {CRUMB_MATERIAL} from './crumb-material.mjs';
 
 // Two nearest *different* incisions per texel allow openings to merge without
 // drawing a perimeter at their intersection. Fields carry distance and depth,
 // not a painted dark line. The GPU displaces and lights the loaf surface.
-export function buildCutFields(cuts,size=448){
+export function buildCutFields(cuts,size=448,shape='round'){
  const length=size*size,fields=Array.from({length:4},()=>new Float32Array(length*4));
  const ids=[new Int16Array(length).fill(-1),new Int16Array(length).fill(-1)];
- const metric=[new Float32Array(length).fill(1e9),new Float32Array(length).fill(1e9)];
- for(let j=0;j<length;j++){fields[0][j*4]=fields[2][j*4]=4}
- const put=(slot,k,pid,m,d,depth,lens,total,nx,ny,kind)=>{const o=k*4;ids[slot][k]=pid;metric[slot][k]=m;fields[slot*2].set([d,depth,lens,total],o);fields[slot*2+1].set([nx,ny,kind,(pid+1)*.731],o)};
+ const metric=[new Float32Array(length).fill(Infinity),new Float32Array(length).fill(Infinity)];
+ for(let j=0;j<length;j++)fields[0][j*4]=fields[2][j*4]=4;
+ const [sx,sz]=loafAxes(shape),step=2/size;
+ const put=(slot,k,pid,m,d,half,lens,total,nx,ny,kind)=>{
+  const o=k*4;ids[slot][k]=pid;metric[slot][k]=m;
+  const a=fields[slot*2],b=fields[slot*2+1];
+  a[o]=d;a[o+1]=half;a[o+2]=lens;a[o+3]=total;
+  b[o]=nx;b[o+1]=ny;b[o+2]=kind;b[o+3]=(pid+1)*.731;
+ };
+ // Resolve the actual nearest point per path first, including tapered tips.
+ // Otherwise a farther, wider part of the same stroke can protrude past a
+ // pointed end or put a visible step across a curved cut.
+ const nearest=new Float32Array(length),signed=new Float32Array(length),param=new Float32Array(length);
+ const normalX=new Float32Array(length),normalY=new Float32Array(length),seen=new Int16Array(length).fill(-1),touched=new Int32Array(length);
  for(let pid=0;pid<cuts.length;pid++){
-  const path=cuts[pid],depth=presetDepth(path.kind),pts=simplify(path.points.map(p=>({...p,d:depth})));if(pts.length<2)continue;
-  const cumulative=[0];for(let i=1;i<pts.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));
-  const total=cumulative.at(-1);if(total<.015)continue;const kind=path.kind==='expansion'?1:0;
+  const path=cuts[pid],pts=simplify(path.points.map(p=>({...p,d:presetDepth(path.kind)})));
+  if(pts.length<2)continue;
+  const cumulative=[0];
+  for(let i=1;i<pts.length;i++)cumulative.push(cumulative[i-1]+Math.hypot((pts[i].x-pts[i-1].x)*sx,(pts[i].y-pts[i-1].y)*sz));
+  const total=cumulative.at(-1);if(total<.015)continue;
+  const kind=path.kind==='expansion'?1:0,half=bloomHalfWidth(total,path.kind),reach=half*1.55+.009;
+  let count=0;
   for(let i=1;i<pts.length;i++){
-   const a=pts[i-1],b=pts[i],dx=b.x-a.x,dy=b.y-a.y,seg=Math.hypot(dx,dy);if(seg<1e-5)continue;
-   const nx=-dy/seg,ny=dx/seg,maxDepth=Math.max(a.d||.3,b.d||.3);
-   const radius=kind?(.10+maxDepth*.32)*Math.min(1,total/1.65)+.12:(.012+maxDepth*.07)+.12;
-   const x0=Math.max(0,Math.floor((Math.min(a.x,b.x)-radius+1)*size/2)),x1=Math.min(size-1,Math.ceil((Math.max(a.x,b.x)+radius+1)*size/2));
-   const y0=Math.max(0,Math.floor((Math.min(a.y,b.y)-radius+1)*size/2)),y1=Math.min(size-1,Math.ceil((Math.max(a.y,b.y)+radius+1)*size/2));
+   const a=pts[i-1],b=pts[i],dx=(b.x-a.x)*sx,dy=(b.y-a.y)*sz,seg=Math.hypot(dx,dy);
+   if(seg<1e-5)continue;
+   const tx=dx/seg,ty=dy/seg,nx=-ty,ny=tx;
+   const x0=Math.max(0,Math.floor((Math.min(a.x,b.x)-reach/sx+1)/step)),x1=Math.min(size-1,Math.ceil((Math.max(a.x,b.x)+reach/sx+1)/step));
+   const y0=Math.max(0,Math.floor((Math.min(a.y,b.y)-reach/sz+1)/step)),y1=Math.min(size-1,Math.ceil((Math.max(a.y,b.y)+reach/sz+1)/step));
    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    const px=(x+.5)*2/size-1,py=(y+.5)*2/size-1,hit=nearestPoint({x:px,y:py},a,b),t=(cumulative[i-1]+hit.t*seg)/total;
-    const lens=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.91);if(lens<.001)continue;
-    const depth=(a.d||.3)*(1-hit.t)+(b.d||.3)*hit.t;
-    const width=(kind?(.097+depth*.30)*Math.min(1,total/1.65):(.012+depth*.07)*Math.min(1,total/.35))*lens;
-    const m=hit.distance/Math.max(.003,width),k=y*size+x;if(m>3.5)continue;
-    const d=hit.distance*((px-hit.x)*nx+(py-hit.y)*ny<0?-1:1);
-    if(ids[0][k]===pid){if(m<metric[0][k])put(0,k,pid,m,d,depth,lens,total,nx,ny,kind);continue}
-    if(m<metric[0][k]){
-     if(ids[0][k]!==pid){ids[1][k]=ids[0][k];metric[1][k]=metric[0][k];fields[2].set(fields[0].subarray(k*4,k*4+4),k*4);fields[3].set(fields[1].subarray(k*4,k*4+4),k*4)}
-     put(0,k,pid,m,d,depth,lens,total,nx,ny,kind);
-    }else if(m<metric[1][k]||ids[1][k]===pid&&m<metric[1][k])put(1,k,pid,m,d,depth,lens,total,nx,ny,kind);
+    const vx=((x+.5)*step-1-a.x)*sx,vy=((y+.5)*step-1-a.y)*sz;
+    const t=vx*tx+vy*ty,distAlong=Math.max(0,Math.min(seg,t)),offset=vx*nx+vy*ny;
+    const d2=offset*offset+(t-distAlong)*(t-distAlong),k=y*size+x;
+    if(d2>reach*reach||(seen[k]===pid&&d2>=nearest[k]))continue;
+    if(seen[k]!==pid){seen[k]=pid;touched[count++]=k;}
+    nearest[k]=d2;signed[k]=Math.sqrt(d2)*(offset<0?-1:1);
+    param[k]=(cumulative[i-1]+distAlong)/total;normalX[k]=nx;normalY[k]=ny;
    }
+  }
+  for(let j=0;j<count;j++){
+   const k=touched[j],lens=tipEnvelope(param[k]),w=half*lens,m=nearest[k];
+   if(lens<.001||m>w*w*2.25)continue;
+   const set=slot=>put(slot,k,pid,m,signed[k],half,lens,total,normalX[k],normalY[k],kind);
+   if(m<metric[0][k]){
+    ids[1][k]=ids[0][k];metric[1][k]=metric[0][k];fields[2].set(fields[0].subarray(k*4,k*4+4),k*4);fields[3].set(fields[1].subarray(k*4,k*4+4),k*4);
+    set(0);
+   }else if(m<metric[1][k])set(1);
   }
  }
  return{fields,size};
@@ -55,33 +75,31 @@ uniform vec2 uShape;
 float sat(float x){return clamp(x,0.,1.);}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float nnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-// A compact continuous cross-section centered on the user's actual stroke.
+// Separate three shapes: a sharp raw slit, the expanding porous crown,
+ // and the folded skin at the sides. None is painted onto a crust photo.
 float cutWidth(vec4 a,vec4 b,float bloom){
- float depth=a.y,lens=a.z,len=a.w,kind=b.z;
- float scale=mix(min(1.,len/.24),min(1.,len/1.38),kind);
- float raw=mix(.007,.021,kind)*scale;
- float open=mix(.023+depth*.06,.060+depth*.25,kind)*scale;
- return max(.00001,mix(raw,open,bloom)*lens);
+ float raw=min(a.y*.24,mix(.012,.025,b.z));
+ return max(.00001,mix(raw,a.y,bloom)*a.z);
 }
 vec2 bakedParts(vec4 a,vec4 b){
- float width=cutWidth(a,b,uBloom),q=a.x/width,lens=a.z,kind=b.z;
- float interior=max(0.,1.-q*q);
- // The center rises to the crown, never into a baked trench. One flap can
- // lift; decorative incisions use a low, nearly symmetric profile.
- float flesh=mix(.011,.047,kind)*lens*interior*interior;
- float skirt=1.-smoothstep(1.3,1.9,abs(q));
- float asymmetric=exp(-pow((q-.91)/.40,2.))+.12*exp(-pow((q+.91)/.40,2.));
- float symmetric=.35*(exp(-pow((q-.91)/.37,2.))+exp(-pow((q+.91)/.37,2.)));
- float lip=mix(.009,.072,kind)*lens*mix(symmetric,asymmetric,kind)*skirt;
- return vec2(flesh,lip);
+ float w=cutWidth(a,b,uBloom),q=a.x/w,ab=abs(q),lens=a.z,kind=b.z;
+ float sizeFactor=smoothstep(0.,mix(.33,1.05,kind),a.w);
+ float dome=pow(max(0.,1.-q*q),mix(1.45,1.80,kind));
+ float shoulder=exp(-pow((ab-.67)/.23,2.))*(1.-smoothstep(.86,1.06,ab));
+ float flesh=(mix(${BAKE_PROFILE.decorativeCenterLift.toFixed(3)},${BAKE_PROFILE.expansionCenterLift.toFixed(3)},kind)*dome
+   +mix(.022,.050,kind)*shoulder)*lens*sizeFactor;
+ float paired=exp(-pow((ab-.88)/.29,2.));
+ float flap=exp(-pow((q-.85)/.31,2.))+.32*exp(-pow((q+.90)/.26,2.));
+ float skirts=1.-smoothstep(1.11,1.48,ab);
+ float rim=mix(.078,.172,kind)*lens*sizeFactor*mix(paired,flap,kind)*skirts;
+ return vec2(flesh,rim);
 }
 vec4 profile(vec4 a,vec4 b){
  float width=cutWidth(a,b,uBloom),q=abs(a.x)/width,lens=a.z,kind=b.z;
  float inside=1.-step(1.,q);
- float rawDepth=-mix(.015,.054,kind)*lens*pow(max(0.,1.-q*q),1.2);
+ float rawDepth=-mix(.024,.067,kind)*lens*pow(max(0.,1.-q*q),1.5);
  vec2 baked=bakedParts(a,b);
- return vec4(mix(rawDepth,baked.x+baked.y,uBloom),inside,
-             exp(-pow((q-1.)/.32,2.))*lens,width);
+ return vec4(mix(rawDepth,baked.x+baked.y,uBloom),inside,exp(-pow((q-1.)/.19,2.))*lens,width);
 }
 // Inverse surface stretch: pull the original skin coordinates outward on
 // both sides. The newly exposed middle is fresh dough, not stretched flour.
@@ -90,7 +108,7 @@ vec2 skinOffset(vec4 a,vec4 b,vec4 g){
  float shift=max(0.,w-cutWidth(a,b,0.))*.5;
  float fade=1.-smoothstep(w,w+.19,d);
  float join=smoothstep(w*.44,w,d);
- return b.xy*sign(a.x)*shift*fade*join;
+ return (b.xy/uShape)*sign(a.x)*shift*fade*join;
 }
 vec2 skinUVAt(vec2 uv,vec4 a,vec4 b,vec4 g){return uv-skinOffset(a,b,g);}
 float interiorWeight(vec4 a,vec4 g){return 1.-smoothstep(.78,1.02,abs(a.x)/max(g.w,.00001));}
@@ -112,11 +130,12 @@ void incision(vec2 uv,out vec4 a,out vec4 b,out vec4 g){
  g0.z*=1.-t*cover1;g1.z*=1.-t*cover0;
  bool use1=(g1.y>g0.y)||(g1.y==g0.y&&g1.x>g0.x);
  a=use1?a1:a0;b=use1?b1:b0;g=use1?g1:g0;
+ if(g0.x>0.&&g1.x>0.)g.x=max(g0.x,g1.x);
 }
 
-float crown(vec2 p){return .045+(.52+uRise*.15)*pow(max(0.,1.-dot(p,p)),.48);}
+float crown(vec2 p){return .045+(.52+uRise*${BAKE_PROFILE.crownRise.toFixed(3)})*pow(max(0.,1.-dot(p,p)),.48);}
 vec3 surface(vec2 uv){vec2 p=uv*2.-1.;vec4 a,b,g;incision(uv,a,b,g);float marks=texture(uMarks,skinUVAt(uv,a,b,g)).g;
- return vec3(p.x*uShape.x*(1.+uRise*.085),crown(p)+g.x-.006*marks*(1.-uBloom*.6)*(1.-g.y*uBloom),p.y*uShape.y*(1.+uRise*.09));}
+ return vec3(p.x*uShape.x,crown(p)+g.x*(1.-smoothstep(.86,.996,length(p)))-.006*marks*(1.-uBloom*.6)*(1.-g.y*uBloom),p.y*uShape.y);}
 `;
 const vertex=`#version 300 es
 ${geometry}
@@ -156,11 +175,14 @@ void main(){float crumbPixel=max(length(dFdx(vUV*2.-1.)),length(dFdy(vUV*2.-1.))
   if(uBloom>0.){
    vec4 detail=crumbStructure(a,b,g,crumbPixel);
    float q=abs(a.x)/max(g.w,.00001);
-   float blend=(1.-smoothstep(.78,1.01,q))*smoothstep(.008,.12,a.z);
+   float blend=(1.-smoothstep(.89,1.035,q))*smoothstep(.004,.082,a.z);
    vec3 fresh=mix(vec3(.91,.83,.68),toasted,.35);
    vec3 gold=mix(vec3(.87,.74,.54),toasted,.51);
-   vec3 bread=mix(fresh,gold,uBrown*(.55+.45*smoothstep(.38,1.,q)));
-   bread*=1.-detail.x*.48*uBloom;
+   vec3 bread=mix(fresh,gold,uBrown*(.35+.65*smoothstep(.43,1.,q)));
+   float folded=exp(-pow((a.x/max(g.w,.00001)-.73)/.135,2.));
+   bread*=1.-(.10+.12*b.z)*folded*uBloom;
+   bread+=vec3(.075,.046,.013)*exp(-pow((q-.59)/.15,2.))*uBloom;
+   bread*=1.-detail.x*.72*uBloom;
    bread+=detail.y*vec3(.5,.45,.36)*uBloom;
    // No closed dark seam and no abrupt whole-loaf photo swap.
    color=mix(skinColor,mix(innerRaw,bread,uBloom),blend);
@@ -169,7 +191,7 @@ void main(){float crumbPixel=max(length(dFdx(vUV*2.-1.)),length(dFdy(vUV*2.-1.))
  vec3 normal=normalize(vNormal);if(normal.y<0.)normal=-normal;vec3 light=normalize(vec3(-.58,1.,-.34));float diffuse=max(0.,dot(normal,light));
  float occ=0.;if(g.y>.5){for(int i=1;i<=5;i++){float t=float(i)*.025;vec2 uv2=vUV+light.xz*t/(uShape*2.);occ+=.14*smoothstep(.004,.024,surface(uv2).y-vWorld.y-light.y*t);}}
  occ*=1.-uBloom;
- float lighting=.57+.47*diffuse*(1.-occ);color*=lighting*uExposure;
+ float lighting=.49+.56*diffuse*(1.-occ);color*=lighting*uExposure;
  vec4 stencil=texture(uStencil,vUV);float sheet=uSheet*stencil.g*(1.-stencil.r)*.72;
  color=mix(color,vec3(.93,.88,.73),sheet);if(uSheet>.01&&stencil.r>.1)color=mix(color,color*vec3(.85,.94,.90),.08);
  outColor=vec4(color,1.);
@@ -190,9 +212,9 @@ export class LoafRenderer{
  }
  async load(){for(const [unit,key] of [[5,'raw'],[6,'baked'],[7,'crumb']]){const img=new Image();img.src=this.assets[key];await img.decode();const gl=this.gl;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,this.textures[unit]);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)}this.draw()}
  upload(unit,source){const gl=this.gl;gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,this.textures[unit]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source)}
- updateCuts(cuts){this.setFields(buildCutFields(cuts))}
+ updateCuts(cuts){this.setFields(buildCutFields(cuts,448,this.design.shape))}
  setFields({fields,size}){const gl=this.gl;for(let i=0;i<4;i++){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,this.textures[i]);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,size,size,0,gl.RGBA,gl.FLOAT,fields[i])}this.draw()}
- shape(){return this.design.shape==='oval'?[.80,1.26]:[1,1.08]}
+ shape(){return loafAxes(this.design.shape)}
  metrics(){const r=this.canvas.getBoundingClientRect();return{w:r.width,h:r.height,scale:Math.min(r.width/2.94,r.height/(this.design.shape==='oval'?2.88:2.57))*this.view.zoom}}
  draw(){const gl=this.gl,r=this.metrics();if(!r.w||!r.h)return;const dpr=Math.min(devicePixelRatio||1,1.75),w=Math.round(r.w*dpr),h=Math.round(r.h*dpr);if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(this.program);gl.bindVertexArray(this.vao);const l=this.locations;gl.uniform2f(l.uSize,r.w,r.h);gl.uniform1f(l.uScale,r.scale);gl.uniform1f(l.uRotation,this.view.rotation);gl.uniform1f(l.uElevation,this.view.elevation);gl.uniform2f(l.uPan,this.view.panX,this.view.panY);gl.uniform2fv(l.uShape,this.shape());const {rise,bloom,brown}=bakeStages(this.bake);gl.uniform1f(l.uRise,rise);gl.uniform1f(l.uBloom,bloom);gl.uniform1f(l.uBrown,brown);gl.uniform1f(l.uBaseFlour,this.design.baseFlour??.68);gl.uniform1f(l.uSheet,this.sheet);gl.uniform1f(l.uExposure,1);const finish=finishFor(this.design),seed=this.design.bakeSeed||0;gl.uniform2fv(l.uCrumbSeed,crumbSeedParts(this.design));gl.uniform3fv(l.uFinishTint,finish.tint);gl.uniform4f(l.uFinishParams,finish.toast,finish.mottle,finish.scale,((seed%997)/997)*Math.PI*2);gl.uniform2f(l.uFinishOffset,(seed%251)/251,((seed*31)%241)/241);gl.drawElements(gl.TRIANGLES,this.count,gl.UNSIGNED_INT,0)}
  project(p){const {w,h,scale}=this.metrics(),v=this.view,[rx,rz]=this.shape(),growth=loafGrowth(this.bake),x=p.x*rx*growth.x,z=p.y*rz*growth.z,y=.045+growth.height*Math.pow(Math.max(0,1-p.x*p.x-p.y*p.y),.48),c=Math.cos(v.rotation),s=Math.sin(v.rotation);return{x:w*.5+v.panX+(x*c+z*s)*scale,y:h*.54+v.panY+((z*c-x*s)*Math.sin(v.elevation)-y*Math.cos(v.elevation))*scale}}
